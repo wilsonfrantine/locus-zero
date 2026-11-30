@@ -1,5 +1,5 @@
 import type { EventBus } from '../core/EventBus';
-import type { MoleculeId, MoleculeSpec, NotebookNote } from '../core/types';
+import type { InvestigativeClue, MoleculeId, MoleculeSpec, NotebookNote } from '../core/types';
 
 export interface BenchManualOptions {
   bus: EventBus;
@@ -16,10 +16,17 @@ export class BenchManual {
   private readonly backdropEl: HTMLElement;
   private readonly drawerEl: HTMLElement;
   private readonly bodyEl: HTMLElement;
+  private readonly entriesTabBtn: HTMLButtonElement;
+  private readonly cluesTabBtn: HTMLButtonElement;
+  private readonly entriesCountEl: HTMLElement;
+  private readonly cluesCountEl: HTMLElement;
   private readonly unsubscribers: Array<() => void> = [];
 
   private entries: MoleculeSpec[] = [];
   private contextNotes: NotebookNote[] = [];
+  private clues: InvestigativeClue[] = [];
+  private highlightedClueId: string | null = null;
+  private activeTab: 'entries' | 'clues' = 'entries';
   private highlightedId: MoleculeId | null = null;
   private isOpen = false;
 
@@ -47,16 +54,36 @@ export class BenchManual {
       <div class="bench-manual__header">
         <div>
           <h2 class="bench-manual__title">Notebook</h2>
-          <p class="bench-manual__subtitle">Anotações desbloqueadas por exploração na célula</p>
+          <p class="bench-manual__subtitle">Fichas celulares e pistas investigativas</p>
         </div>
         <button type="button" class="bench-manual__close" aria-label="Fechar Notebook">&times;</button>
+      </div>
+      <div class="manual-tabs" role="tablist" aria-label="Seções do Notebook">
+        <button type="button" class="manual-tab" role="tab" data-tab="entries" aria-selected="true">
+          Fichas <span class="manual-tab__count" data-count="entries">0</span>
+        </button>
+        <button type="button" class="manual-tab" role="tab" data-tab="clues" aria-selected="false">
+          Pistas <span class="manual-tab__count" data-count="clues">0/0</span>
+        </button>
       </div>
       <div class="bench-manual__body"></div>
     `;
 
     this.bodyEl = this.drawerEl.querySelector('.bench-manual__body') as HTMLElement;
+    this.entriesTabBtn = this.drawerEl.querySelector('[data-tab="entries"]') as HTMLButtonElement;
+    this.cluesTabBtn = this.drawerEl.querySelector('[data-tab="clues"]') as HTMLButtonElement;
+    this.entriesCountEl = this.drawerEl.querySelector('[data-count="entries"]') as HTMLElement;
+    this.cluesCountEl = this.drawerEl.querySelector('[data-count="clues"]') as HTMLElement;
     const closeBtn = this.drawerEl.querySelector('.bench-manual__close') as HTMLButtonElement;
 
+    this.entriesTabBtn.addEventListener('click', () => {
+      this.activeTab = 'entries';
+      this.render();
+    });
+    this.cluesTabBtn.addEventListener('click', () => {
+      this.activeTab = 'clues';
+      this.render();
+    });
     closeBtn.addEventListener('click', () => this.close());
     this.backdropEl.addEventListener('click', () => this.close());
     window.addEventListener('keydown', this.handleKeyDown);
@@ -71,6 +98,14 @@ export class BenchManual {
           this.render();
           this.emitCount();
         }
+      }),
+      this.bus.on('clues:updated', ({ clues }) => {
+        this.clues = clues;
+        this.render();
+      }),
+      this.bus.on('clues:highlight', ({ clueId }) => {
+        this.highlightedClueId = clueId;
+        this.render();
       }),
       this.bus.on('manual:hint', ({ moleculeId }) => {
         this.highlightEntry(moleculeId ?? null);
@@ -126,7 +161,43 @@ export class BenchManual {
   }
 
   private render(): void {
+    const entriesTotal = this.entries.length + this.contextNotes.length;
+    const solvedClues = this.clues.filter((c) => c.solved).length;
+    this.entriesCountEl.textContent = String(entriesTotal);
+    this.cluesCountEl.textContent = `${solvedClues}/${this.clues.length}`;
+    this.entriesTabBtn.setAttribute('aria-selected', this.activeTab === 'entries' ? 'true' : 'false');
+    this.cluesTabBtn.setAttribute('aria-selected', this.activeTab === 'clues' ? 'true' : 'false');
+
     this.bodyEl.innerHTML = '';
+
+    if (this.activeTab === 'clues') {
+      if (this.clues.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'manual-empty';
+        empty.textContent = 'Nenhuma pista investigativa disponível nesta fase ainda.';
+        this.bodyEl.appendChild(empty);
+        return;
+      }
+
+      for (const clue of this.clues) {
+        const card = document.createElement('article');
+        card.className = 'manual-card manual-clue-card';
+        card.dataset.solved = clue.solved ? 'true' : 'false';
+        if (this.highlightedClueId === clue.id && !clue.solved) {
+          card.dataset.highlighted = 'true';
+        }
+        card.innerHTML = `
+          <div class="manual-card__head">
+            <span class="manual-card__code">${clue.solved ? '✓' : '?'} ${this.escapeHtml(clue.tag)}</span>
+            <span class="manual-card__role">${clue.solved ? 'Resolvida' : 'Investigar'}</span>
+          </div>
+          <h3 class="manual-card__name">${this.escapeHtml(clue.shortText)}</h3>
+          <p class="manual-card__text">${this.escapeHtml(clue.detailText)}</p>
+        `;
+        this.bodyEl.appendChild(card);
+      }
+      return;
+    }
 
     if (this.entries.length === 0 && this.contextNotes.length === 0) {
       const empty = document.createElement('div');

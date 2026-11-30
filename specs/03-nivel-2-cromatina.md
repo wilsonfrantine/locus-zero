@@ -1,5 +1,7 @@
 # 03 — Nível 2: A Fechadura Cromatínica (Epigenética e Remodelamento)
 
+> **Pré-requisito de Fluxo ([specs/00-visao-e-design-system.md](./00-visao-e-design-system.md#L93)):** Antes de codificar `ChromatinEngine.ts` e `ChromatinView.ts`, expandir esta spec com (1) a cadeia causal do **Mecanismo Biológico Primeiro** e (2) a **Tabela de Nudge Visual em 3 Camadas** (`getNextBiologicalNudge`) usando [specs/02-nivel-1-operon-lac.md](./02-nivel-1-operon-lac.md) como referência.
+
 ## 1. Cenário e Crise Celular
 - **Ambiente:** Núcleo de uma célula eucariótica humana (fundo `--bg-nucleus-*` com poros nucleares sutis na borda).
 - **Situação Inicial:** A célula sofreu dano oxidativo e precisa expressar urgentemente um **gene de reparo celular**, mas o locus está trancado em **Heterocromatina** (altamente compactado) e com o promotor hipermetilado. A barra de integridade celular está em alerta vermelho.

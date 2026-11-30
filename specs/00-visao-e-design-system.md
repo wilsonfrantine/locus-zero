@@ -13,7 +13,7 @@ Aplicação web educativa interativa em formato de *Escape Room Intracelular* pa
 - **Profundidade em 3 Camadas:**
   1. *Fundo (z-index: 1):* Textura citoplasmática/nuclear orgânica muito sutil (granulação e filamentos discretos com baixa opacidade sobre gradiente suave, evitando "holofotes" ou bolhas de degradê chamativas).
   2. *Célula (z-index: 10):* Fita de DNA em dupla hélice vetorial minimalista (que se abre sutilmente nos sítios regulatórios e blocos gênicos), membrana celular em arco de borda a borda (`x=0` a `x=1200`, quando aplicável) e moléculas interativas com sombras sutis (`drop-shadow`).
-  3. *HUD Minimalista (z-index: 20):* Barra de status vital da célula no topo, botão discreto do **Notebook** (ícones fechado/aberto) e a barra **Pistas** na base. Em telas baixas (`max-height: 500px`), o HUD e a barra Pistas devem se compactar em barras finas para maximizar a área da Célula.
+  3. *HUD Minimalista (z-index: 20):* Barra superior dando protagonismo ao medidor fisiológico principal da célula (ex.: Glicose + Homeostase + indicador do desafio quando ativo) e ao botão discreto do **Notebook** (com abas internas de Fichas e Pistas). No centro inferior da célula fica a barra unificada e compacta de **Status + Foco Atual**, mantendo o palco livre de distrações. Em telas baixas (`max-height: 500px`), o HUD e a barra inferior se compactam para maximizar a área da Célula.
 - **Briefing Narrativo Inicial & Feedback Discreto:**
   - Cada nível pode apresentar um card de briefing narrativo curto (1–2 passos) antes de liberar o palco (ex.: botão "Entrar na Célula"), substituindo caixas fixas grandes sobre o DNA.
   - Mensagens de feedback de ação (*toasts*) devem ser compactas (máx. 1–2 linhas), posicionadas de forma discreta sem cobrir o DNA ou canais, e desaparecer suavemente de forma automática.
@@ -49,6 +49,11 @@ As cores têm significado biológico fixo em todos os níveis:
   --text-muted: #94a3b8;
   --status-ok: #22c55e;
   --status-danger: #ef4444;
+
+  /* Atmosfera Celular Reativa (Camada 0 — Feedback Diegético) */
+  --cell-glow-crisis: rgba(244, 63, 94, 0.16);   /* Estresse energético / glicose crítica */
+  --cell-glow-healthy: rgba(16, 185, 129, 0.16); /* Operon ativo / homeostase saudável */
+  --cell-glow-surge: rgba(245, 158, 11, 0.18);   /* Saturação / sobrecarga de glicose */
 }
 ```
 4. Tipografia e Legibilidade
@@ -76,7 +81,7 @@ Para evitar sobrecarga cognitiva e separar consulta de investigação dentro da 
 
 Descoberta (Scan): Moléculas novas flutuam na célula com destaque sutil (glow discreto e resposta ao hover/toque, sem anéis tracejados chamativos). Ao clicar/tocar, abre-se um Popup de Foco centralizado explicando sua função biológica e o item é registrado no **Notebook**.
 
-**Pistas (Barra Inferior):** Exibe **pistas investigativas** curtas (observações e perguntas-guia sem spoiler, com ícone de lupa e marcação `✓` ao concluir cada elo da cadeia causal), estimulando o raciocínio científico sem repetir o acervo do Notebook.
+**Pistas (Aba no Notebook):** Exibe **pistas investigativas** curtas (observações e perguntas-guia sem spoiler, com ícone de lupa e marcação `✓` ao concluir cada elo da cadeia causal), organizadas em uma aba dedicada dentro da gaveta do **Notebook** para não competir com a barra de Status + Foco no centro inferior da célula.
 
 Manipulação Direta: O arraste e o *crafting* (ex.: `cAMP + CAP`, `Fator σ + RNApol`) ocorrem diretamente dentro da **Célula**.
 
@@ -89,3 +94,21 @@ Notebook (Acervo Pessoal): Botão discreto no canto superior direito com dois í
 - **Fallback Procedural Fluido:** Na ausência do MP3 da fase, sintetiza uma ambientação líquida/citoplasmática calma (ruído filtrado com LFO lento + sub-harmônico suave em baixo volume).
 - **Efeitos de Interação Orgânicos (Web Audio API):** Síntese subtrativa com filtros e envelopes suaves (sem osciladores crus) para *scan*, encaixe/travar (`lock`), alosteria/destravar (`unlock`), abertura/fechamento de canais, *crafting*, colisão (`bump`) e conclusão.
 - **Controle:** Botão discreto de som/mudo no `StatusHUD` (preferência persistida localmente) e desbloqueio automático no primeiro gesto do usuário.
+
+---
+
+## 8. Princípio Central de Fluxo: Mecanismo Biológico Primeiro & Nudge Visual
+Esta diretriz é obrigatória para todos os níveis (`specs/02` a `specs/05`) e **deve ser especificada antes da implementação** de novas mecânicas, UI ou polimento:
+
+### 8.1. Mecanismo Biológico Descrito Antes
+- **Na especificação:** Cada etapa jogável de um nível deve primeiro descrever formalmente o **mecanismo biológico causal** (*condição ambiental → evento molecular → mudança estrutural/regulação → efeito fisiológico*) antes de definir animações, banners ou controles.
+- **Na experiência do jogador:** O jogador deve perceber *o estado biológico* (o "porquê" celular) antes de ser conduzido a agir (o "como" mecânico). Nunca pedir uma ação abstrata sem que sua causa biológica já esteja visível na célula.
+
+### 8.2. O Nudge Visual como Centro Principal do Fluxo
+Para manter **rigor biológico real** sem tornar o jogo opaco ou dependente de paredes de texto, o **Nudge Visual** é o eixo central do fluxo de jogo, operando em **3 camadas escalonadas e não-bloqueantes**:
+1. **Camada 0 — Estado Diegético Contínuo (0s):** O próprio ambiente celular comunica a fisiologia em tempo real (iluminação/cor do citoplasma reagindo a níveis críticos ou saturação, fluxo nos canais, porta lógica resultante do gene, entrada animada de novas enzimas).
+2. **Camada 1 — Convite Visual Sutil (~6–8s de inatividade ou virada de fase):** Pulso luminoso suave na peça/estrutura que inicia o próximo elo biológico válido, atraindo o olhar periférico sem interromper a experimentação livre nem entregar a resposta em texto.
+3. **Camada 2 — Trilha Causal Guiada (~14–16s de inatividade ou 2 erros consecutivos):** Arco vetorial pontilhado sutil sugerindo a relação espacial **origem → alvo** + destaque automático na pista correspondente e no Notebook. Desaparece instantaneamente assim que o jogador inicia a interação.
+
+### 8.3. Regra de Alerta de Cascata
+Qualquer ajuste no fluxo interativo ou na árvore de nudges de um nível que altere estados de Engine, eventos do `EventBus`, regras de descoberta/telemetria ou componentes globais (`StatusHUD`, `InteractionManager`, `MolecularPool`, `BenchManual`, `SoundManager`) deve registrar explicitamente os **ajustes em cascata** necessários nas demais specs relacionadas (`00`, `01`, `02`–`05`, `07`) antes da codificação.

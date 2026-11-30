@@ -185,11 +185,6 @@ export class InteractionManager {
         pe.preventDefault();
       }
 
-      if (!latest.discovered) {
-        this.bus.emit('interaction:scan', { moleculeId: latest.moleculeId });
-        return;
-      }
-
       if (el.setPointerCapture) {
         try {
           el.setPointerCapture(pe.pointerId);
@@ -387,6 +382,11 @@ export class InteractionManager {
       }
     }
 
+    if (!config.discovered) {
+      this.bus.emit('interaction:scan', { moleculeId: config.moleculeId });
+      return;
+    }
+
     this.selectMolecule(config.moleculeId);
   }
 
@@ -396,6 +396,25 @@ export class InteractionManager {
     session.config.element.dataset.dragging = 'true';
     if (this.svgRoot) {
       this.svgRoot.dataset.dragging = 'true';
+    }
+
+    if (!session.config.discovered) {
+      session.config.discovered = true;
+      const entry = this.draggables.get(session.config.element);
+      if (entry) {
+        entry.config.discovered = true;
+      }
+      this.bus.emit('interaction:discover', { moleculeId: session.config.moleculeId });
+    }
+
+    for (const entry of this.dropZones.values()) {
+      const ready =
+        !entry.config.accepts || entry.config.accepts(session.config.moleculeId);
+      if (ready) {
+        entry.config.element.dataset.targetReady = 'true';
+      } else {
+        delete entry.config.element.dataset.targetReady;
+      }
     }
 
     this.ensureGhostLayer();
@@ -436,6 +455,31 @@ export class InteractionManager {
     const group = document.createElementNS(SVG_NS, 'g');
     group.setAttribute('class', 'drag-ghost');
     group.setAttribute('pointer-events', 'none');
+
+    const visual =
+      config.element instanceof SVGElement
+        ? config.element.querySelector('.mol-visual')
+        : null;
+
+    if (visual) {
+      const clone = visual.cloneNode(true) as SVGElement;
+      clone.classList.remove(
+        'brownian',
+        'is-snapping',
+        'is-bumping',
+        'is-recoiling',
+        'rnap-glide-basal',
+        'rnap-glide-high',
+      );
+      clone.querySelectorAll('.drop-zone-hitarea').forEach((hit) => hit.remove());
+
+      const scaler = document.createElementNS(SVG_NS, 'g');
+      scaler.setAttribute('transform', 'scale(1.08)');
+      scaler.style.filter = 'drop-shadow(0 8px 16px rgba(2, 6, 23, 0.55))';
+      scaler.appendChild(clone);
+      group.appendChild(scaler);
+      return group;
+    }
 
     const circle = document.createElementNS(SVG_NS, 'circle');
     circle.setAttribute('r', '26');
@@ -479,6 +523,11 @@ export class InteractionManager {
 
     if (session.hoveredZoneId === nextZoneId) return;
     session.hoveredZoneId = nextZoneId;
+
+    this.bus.emit('interaction:drop-hover', {
+      moleculeId: session.config.moleculeId,
+      zoneId: nextZoneId,
+    });
 
     for (const entry of this.dropZones.values()) {
       if (entry.config.id === nextZoneId) {

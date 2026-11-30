@@ -107,6 +107,232 @@
   animation: bump-and-detach 480ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
+/* Recuo físico do LacI quando colidido pela RNApol */
+@keyframes laci-recoil {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  35% {
+    transform: translateX(10px) rotate(2deg);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+}
+
+.is-recoiling {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: laci-recoil 380ms cubic-bezier(0.22, 1, 0.36, 1) 110ms;
+}
+
+/* Partículas radiais em crafting e liberação alostérica */
+@keyframes burst-particle-fly {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(var(--burst-dx, 24px), var(--burst-dy, -24px)) scale(0.2);
+    opacity: 0;
+  }
+}
+
+.burst-particle {
+  animation: burst-particle-fly 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.draggable.is-dragging {
+  opacity: 0.32;
+}
+
+@keyframes shutdown-pulse-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.55));
+  }
+  50% {
+    filter: drop-shadow(0 0 16px rgba(251, 113, 133, 0.95));
+  }
+}
+
+.membrane-channel[data-needs-close="true"] .channel-shutoff {
+  animation: shutdown-pulse-glow 1.3s ease-in-out infinite;
+}
+
+#mol-laci[data-state="ready-rebind"] .mol-visual {
+  animation: brownian-float var(--brownian-duration, 5.5s) ease-in-out infinite alternate,
+    shutdown-pulse-glow 1.4s ease-in-out infinite;
+}
+
+@keyframes channel-ready-pulse {
+  0%,
+  100% {
+    fill-opacity: 0.12;
+    filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.45));
+  }
+  50% {
+    fill-opacity: 0.34;
+    filter: drop-shadow(0 0 14px rgba(251, 191, 36, 0.85));
+  }
+}
+
+.membrane-channel[data-target-ready="true"] .channel-pore {
+  animation: channel-ready-pulse 1.3s ease-in-out infinite;
+}
+
+.membrane-channel[data-target-ready="true"] .channel-body {
+  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.65));
+}
+
+@keyframes hud-critical-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(239, 68, 68, 0);
+  }
+}
+
+@keyframes hud-surge-pulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.25);
+  }
+}
+
+@keyframes glucose-high-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 16px rgba(245, 158, 11, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 26px rgba(251, 191, 36, 0.62);
+  }
+}
+
+.status-hud[data-critical="true"] .health-gauge__track,
+.status-hud[data-critical="true"] .glucose-gauge[data-zone="low"],
+.status-hud[data-critical="true"] .status-hud__dot[data-severity="danger"] {
+  animation: hud-critical-pulse 1.7s ease-in-out infinite;
+}
+
+.glucose-gauge[data-zone="high"] {
+  animation: glucose-high-pulse 1.4s ease-in-out infinite;
+}
+
+.status-hud[data-phase="surge"] .health-gauge__fill {
+  animation: hud-surge-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes ac-inhibited-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.35));
+  }
+  50% {
+    filter: drop-shadow(0 0 13px rgba(251, 191, 36, 0.85));
+  }
+}
+
+#enzyme-ac[data-inhibited-endogenous="true"] {
+  opacity: 0.78;
+  animation: ac-inhibited-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pde-ready-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 6px rgba(45, 212, 191, 0.45));
+  }
+  50% {
+    filter: drop-shadow(0 0 16px rgba(94, 234, 212, 0.95));
+  }
+}
+
+#mol-pde[data-ready="true"] .mol-visual {
+  animation: brownian-float var(--brownian-duration, 4.7s) ease-in-out infinite alternate,
+    pde-ready-pulse 1.35s ease-in-out infinite;
+}
+
+#mol-eiia {
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease;
+}
+
+#mol-eiia[data-ready="true"] .mol-visual {
+  animation: brownian-float var(--brownian-duration, 4.4s) ease-in-out infinite alternate,
+    shutdown-pulse-glow 1.35s ease-in-out infinite;
+}
+
+#mol-eiia[data-state="bound"] .eiia-sublabel {
+  opacity: 0;
+}
+
+@keyframes mutant-rnap-glide {
+  0% {
+    transform: translateX(0);
+  }
+  85% {
+    transform: translateX(268px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.mutant-rnap-glide {
+  animation: mutant-rnap-glide 3.6s linear infinite;
+}
+
+@keyframes concept-timer-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.concept-banner[data-visible="true"] .concept-banner__timer {
+  animation: concept-timer-drain var(--banner-duration, 4500ms) linear forwards;
+}
+
+.concept-banner[data-paused="true"] .concept-banner__timer {
+  animation-play-state: paused;
+}
+
+@keyframes control-chip-flip {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  40% {
+    transform: scale(1.07);
+    filter: brightness(1.35);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+.control-chip.is-flipping {
+  animation: control-chip-flip 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dna-drop-zone[data-drop-hover="true"] {
+  filter: drop-shadow(0 0 12px rgba(16, 185, 129, 0.65));
+}
+
+.membrane-channel[data-drop-hover="true"] .channel-body {
+  filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.65));
+}
+
 /* Fluxo de transcrição ativa (mRNA via stroke-dashoffset) */
 @keyframes mrna-flow {
   from {
@@ -325,9 +551,41 @@
   .chromosome-depth-sway,
   .rnap-glide-basal,
   .rnap-glide-high,
+  .is-recoiling,
+  .burst-particle,
+  .membrane-channel[data-needs-close="true"] .channel-shutoff,
+  #mol-laci[data-state="ready-rebind"] .mol-visual,
+  .membrane-channel[data-target-ready="true"] .channel-pore,
+  .status-hud[data-critical="true"] .health-gauge__track,
+  .status-hud[data-critical="true"] .status-hud__dot[data-severity="danger"],
+  .status-hud[data-phase="surge"] .health-gauge__fill,
+  #enzyme-ac[data-inhibited-endogenous="true"],
+  #mol-pde[data-ready="true"] .mol-visual,
+  #mol-eiia[data-ready="true"] .mol-visual,
+  .mutant-rnap-glide,
+  .concept-banner[data-visible="true"] .concept-banner__timer,
+  .control-chip.is-flipping,
   .channel-particle,
   .diffuse-rtl,
-  .diffuse-ltr {
+  .diffuse-ltr,
+  [data-nudge="true"] .mol-visual,
+  .membrane-channel[data-nudge="true"],
+  .exit-lock-cta[data-nudge="true"],
+  .nudge-guide-arc,
+  .cell-atmosphere-overlay,
+  .molecular-pool__toggle.is-phase-pulsing,
+  .boss-event-card,
+  .challenge-timer-pill[data-in-range="true"],
+  .stage-countdown-value,
+  .stage-clear-burst__headline,
+  .stage-clear-burst__ring,
+  .stage-clear-burst__slash,
+  .stage-clear-burst__flash,
+  .stage-clear-burst__sub,
+  .reaction-callout__inner,
+  .is-boss-recoiling,
+  #boss-wildtype-laci[data-visible="true"],
+  .challenge-hud-banner[data-state="ideal"] {
     animation: none !important;
   }
 }
@@ -392,13 +650,15 @@
 .membrane-channel .channel-body,
 .membrane-channel .channel-pore,
 #mol-laci,
+#mol-cap,
 #mol-cap-camp,
-#mol-rnap {
+#mol-rnap,
+#mol-rnap-sigma {
   transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease, fill-opacity 240ms ease;
 }
 
 .membrane-channel .channel-name-label {
-  opacity: 0;
+  opacity: 0.78;
   transition: opacity 240ms ease;
   pointer-events: none;
 }
@@ -406,7 +666,7 @@
 .membrane-channel[data-interacted="true"] .channel-name-label,
 .membrane-channel:hover .channel-name-label,
 .membrane-channel:focus-visible .channel-name-label {
-  opacity: 0.92;
+  opacity: 1;
 }
 
 .membrane-channel .channel-stream {
@@ -648,4 +908,332 @@
 
 .rnap-glide-high {
   animation: rnap-slide-high 3.8s linear infinite;
+}
+
+/* Nudge Visual em 3 Camadas + Atmosfera Reativa + Pistas */
+@keyframes nudge-pulse-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.45));
+  }
+  50% {
+    filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.95));
+  }
+}
+
+@keyframes nudge-cta-pulse {
+  0%,
+  100% {
+    box-shadow: 0 10px 26px rgba(16, 185, 129, 0.36);
+  }
+  50% {
+    box-shadow: 0 10px 32px rgba(16, 185, 129, 0.78), 0 0 0 4px rgba(56, 189, 248, 0.32);
+  }
+}
+
+@keyframes nudge-arc-flow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes atmosphere-breathe {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes pistas-header-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.42);
+  }
+}
+
+[data-nudge="true"] .mol-visual,
+.membrane-channel[data-nudge="true"] {
+  animation: nudge-pulse-glow 1.8s ease-in-out infinite;
+}
+
+.exit-lock-cta[data-nudge="true"] {
+  animation: nudge-cta-pulse 2s ease-in-out infinite;
+}
+
+.nudge-guide-arc {
+  stroke: #38bdf8;
+  stroke-width: 2.8;
+  stroke-dasharray: 8 6;
+  stroke-linecap: round;
+  opacity: 0.88;
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.55));
+  animation: nudge-arc-flow 1.15s linear infinite;
+}
+
+.nudge-guide-origin {
+  fill: #38bdf8;
+  stroke: #e0f2fe;
+  stroke-width: 2;
+  opacity: 0.92;
+}
+
+.cell-atmosphere-overlay[data-mood="crisis"],
+.cell-atmosphere-overlay[data-mood="surge"] {
+  animation: atmosphere-breathe 4.2s ease-in-out infinite;
+}
+
+.molecular-pool__toggle.is-phase-pulsing {
+  animation: pistas-header-pulse 0.8s ease-in-out 2;
+}
+
+@keyframes boss-card-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes challenge-in-range-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.18);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(16, 185, 129, 0.45);
+  }
+}
+
+.boss-event-card {
+  animation: boss-card-enter 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.challenge-timer-pill[data-in-range="true"] {
+  animation: challenge-in-range-glow 2s ease-in-out infinite;
+}
+
+@keyframes countdown-pop {
+  0% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  82% {
+    opacity: 1;
+    transform: scale(0.98);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+
+.stage-countdown-value {
+  animation: countdown-pop 660ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.challenge-hud-banner[data-state="ideal"] {
+  animation: challenge-in-range-glow 2.2s ease-in-out infinite;
+}
+
+@keyframes stage-clear-slam {
+  0% {
+    opacity: 0;
+    transform: scale(2.4) translateY(-18px);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(0.94) translateY(0);
+  }
+  24% {
+    transform: scale(1.06);
+  }
+  86% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes stage-clear-ring {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.35);
+  }
+  55% {
+    opacity: 0.72;
+    transform: scale(1.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.45);
+  }
+}
+
+@keyframes stage-clear-slash {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.1);
+  }
+  22% {
+    opacity: 1;
+    transform: scaleX(1.05);
+  }
+  75% {
+    opacity: 0.9;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.15);
+  }
+}
+
+@keyframes stage-clear-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  80% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes stage-clear-sub {
+  0%,
+  12% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  26% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  88% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.stage-clear-burst__headline {
+  animation: stage-clear-slam 2550ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.stage-clear-burst__ring {
+  animation: stage-clear-ring 1950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.stage-clear-burst__slash {
+  animation: stage-clear-slash 2350ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.stage-clear-burst__flash {
+  animation: stage-clear-flash 2550ms ease-out forwards;
+}
+
+.stage-clear-burst__sub,
+.stage-clear-burst__kicker {
+  animation: stage-clear-sub 2550ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes reaction-callout-float {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.82);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.04);
+  }
+  26% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(-30px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-44px) scale(0.94);
+  }
+}
+
+.reaction-callout__inner {
+  animation: reaction-callout-float 1620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes boss-repressor-recoil {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  24% {
+    transform: translate(0, 34px) scale(0.95);
+  }
+  42% {
+    transform: translate(-8px, 10px) rotate(-9deg);
+  }
+  62% {
+    transform: translate(7px, -4px) rotate(7deg);
+  }
+  82% {
+    transform: translate(-4px, 0) rotate(-3deg);
+  }
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+}
+
+.is-boss-recoiling {
+  animation: boss-repressor-recoil 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes boss-rescue-snap {
+  0% {
+    opacity: 0;
+    transform: translate(205px, 64px) scale(1.25);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(205px, 118px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(205px, 114px) scale(1);
+  }
+}
+
+#boss-wildtype-laci[data-visible="true"] {
+  animation: boss-rescue-snap 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }

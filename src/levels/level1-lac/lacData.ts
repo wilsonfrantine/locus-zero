@@ -2,22 +2,213 @@ import type { MoleculeSpec } from '../../core/types';
 
 export const LAC_LEVEL_ID = 'level1-lac';
 
+export type ConceptBannerTone =
+  | 'small-molecule'
+  | 'repressor'
+  | 'activator'
+  | 'enzyme'
+  | 'warning'
+  | 'success';
+
+export interface ConceptBannerSpec {
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  tone: ConceptBannerTone;
+}
+
+export const LAC_CONCEPT_BANNERS: Record<string, ConceptBannerSpec> = {
+  LACTOSE_INFLUX: {
+    eyebrow: 'Indução · Membrana',
+    title: 'INFLUXO DE LACTOSE',
+    subtitle: 'A permease LacY importa lactose; a β-gal basal forma o indutor Alolactose.',
+    tone: 'small-molecule',
+  },
+  ALLOSTERIC_SHIFT: {
+    eyebrow: 'Controle Negativo · Indutível',
+    title: 'REPRESSÃO DESATIVADA (INDUÇÃO)',
+    subtitle: 'A alolactose (indutor) inativou o repressor LacI e liberou o Operador (O).',
+    tone: 'repressor',
+  },
+  COMPLEX_FORMED: {
+    eyebrow: 'Sinalização · Escassez de Glicose',
+    title: 'ATIVADOR CAP-cAMP MONTADO',
+    subtitle: 'O cAMP ativou a proteína CAP para atuar no controle positivo do DNA.',
+    tone: 'activator',
+  },
+  CAP_CAMP_BOUND: {
+    eyebrow: 'Controle Positivo · Ativação',
+    title: 'CONTROLE POSITIVO ATIVADO',
+    subtitle: 'CAP-cAMP dobra o DNA e multiplica a afinidade da RNA Polimerase pelo Promotor.',
+    tone: 'activator',
+  },
+  RNAP_SIGMA_FORMED: {
+    eyebrow: 'Iniciação da Transcrição',
+    title: 'HOLOENZIMA RNApol-σ MONTADA',
+    subtitle: 'O Fator σ permite que a RNA Polimerase reconheça especificamente o Promotor (P).',
+    tone: 'enzyme',
+  },
+  RNAP_SIGMA_BUMPED: {
+    eyebrow: 'Iniciação Bloqueada · Controle Negativo',
+    title: 'RNApol-σ70 BLOQUEADA PELO LacI',
+    subtitle: 'A holoenzima foi ao Promotor (P), mas o repressor LacI impediu a passagem.',
+    tone: 'repressor',
+  },
+  METABOLIC_RESET: {
+    eyebrow: 'Consumo Basal de Glicose · Retorno',
+    title: 'GLICOSE BAIXOU · AC E LacY LIBERADOS',
+    subtitle: 'Sem excesso de glicose, EIIA^Glc se solta do canal e a Adenilato Ciclase volta a gerar cAMP.',
+    tone: 'activator',
+  },
+  TRANSCRIPTION_BASAL: {
+    eyebrow: 'Controle Negativo Livre · Sem Ativador',
+    title: 'TRANSCRIÇÃO BASAL (INSUFICIENTE)',
+    subtitle: 'Sem controle positivo (CAP-cAMP), a expressão dos genes é fraca demais.',
+    tone: 'warning',
+  },
+  TRANSCRIPTION_HIGH: {
+    eyebrow: 'Indução + Controle Positivo',
+    title: 'EXPRESSÃO MÁXIMA DO OPERON LAC',
+    subtitle: 'Ambos os controles alinhados: síntese acelerada de lacZ, lacY e lacA!',
+    tone: 'success',
+  },
+  GLUCOSE_DROP: {
+    eyebrow: 'Repressão Catabólica',
+    title: 'CONTROLE POSITIVO INIBIDO',
+    subtitle: 'A glicose inibe a Adenilato Ciclase, derruba o cAMP e desativa CAP-cAMP.',
+    tone: 'warning',
+  },
+  LACTOSE_CLOSED: {
+    eyebrow: 'Controle Negativo · Repressão',
+    title: 'REPRESSÃO RESTAURADA',
+    subtitle: 'Sem alolactose, o repressor LacI voltou a bloquear o Operador (O).',
+    tone: 'repressor',
+  },
+  HOMEOSTASIS_SURGE: {
+    eyebrow: 'Retroalimentação Negativa',
+    title: 'SOBRECARGA DE GLICOSE',
+    subtitle: 'Glicose alta inibe a AC e a lactose escasseia — hora de desligar o operon.',
+    tone: 'warning',
+  },
+  DIAUXIC_INTRO: {
+    eyebrow: 'Operon Indutível · Repouso',
+    title: 'METABOLISMO DE GLICOSE',
+    subtitle: 'Com glicose abundante, o controle negativo mantém o operon lac desligado.',
+    tone: 'activator',
+  },
+  DIAUXIC_SHIFT: {
+    eyebrow: 'Transição Diáuxica',
+    title: 'GLICOSE ESGOTADA · LACTOSE CHEGOU',
+    subtitle: 'Sem glicose, a Adenilato Ciclase produz cAMP para preparar a ativação do operon.',
+    tone: 'small-molecule',
+  },
+  INDUCER_EXCLUSION: {
+    eyebrow: 'Exclusão de Indutor · Membrana',
+    title: 'ENTRADA DE LACTOSE BLOQUEADA',
+    subtitle: 'EIIA^Glc bloqueou a permease LacY, interrompendo a entrada de lactose.',
+    tone: 'repressor',
+  },
+  PDE_CLEAVED: {
+    eyebrow: 'Controle Positivo · Desligamento',
+    title: 'CONTROLE POSITIVO DESATIVADO',
+    subtitle: 'Fosfodiesterase hidrolisou cAMP → AMP e desmontou CAP-cAMP.',
+    tone: 'activator',
+  },
+  ALLOLACTOSE_CLEARED: {
+    eyebrow: 'Controle Negativo · Reativação',
+    title: 'ALOLACTOSE DISSIPADA',
+    subtitle: 'Sem o indutor alolactose, o repressor LacI recuperou sua forma ativa.',
+    tone: 'repressor',
+  },
+  HOMEOSTASIS_STABILIZED: {
+    eyebrow: 'Controle Negativo + Positivo OFF',
+    title: 'HOMEOSTASE ESTABILIZADA',
+    subtitle: 'Operon indutível desligado no momento certo com a reserva energética preservada!',
+    tone: 'success',
+  },
+  CHALLENGE_STARTED: {
+    eyebrow: 'Etapa 2 · Domínio Real',
+    title: 'DESAFIO DE HOMEOSTASE',
+    subtitle: 'Mantenha a glicose na faixa ideal (35%–75%) por 40s lendo o meio externo.',
+    tone: 'activator',
+  },
+  CHALLENGE_COMPLETED: {
+    eyebrow: 'Homeostase Dominada',
+    title: 'DESAFIO CONCLUÍDO · BOSS LIBERADO',
+    subtitle: 'Anomalia crítica detectada — prepare-se para diagnosticar a Cepa Mutante #42!',
+    tone: 'success',
+  },
+  AUTONOMOUS_STARTED: {
+    eyebrow: 'Sistema Vivo · Ciclo Completo',
+    title: 'MODO CÉLULA AUTÔNOMA',
+    subtitle: 'Observe os controles negativo e positivo alternando em tempo real.',
+    tone: 'activator',
+  },
+};
+
+export interface ReactionCalloutSpec {
+  label: string;
+  x: number;
+  y: number;
+  tone: ConceptBannerSpec['tone'];
+}
+
+export const LAC_REACTION_CALLOUTS: Record<string, ReactionCalloutSpec> = {
+  LACTOSE_INFLUX: { label: 'LacY ON · +Alolactose', x: 340, y: 145, tone: 'small-molecule' },
+  ALLOSTERIC_SHIFT: { label: 'LacI Solto · Operador Livre!', x: 570, y: 382, tone: 'repressor' },
+  COMPLEX_FORMED: { label: 'CAP-cAMP Montado!', x: 195, y: 210, tone: 'activator' },
+  CAP_CAMP_BOUND: { label: 'CAP-cAMP +100%!', x: 245, y: 382, tone: 'activator' },
+  RNAP_SIGMA_FORMED: { label: 'RNApol-σ Pronta!', x: 755, y: 195, tone: 'enzyme' },
+  RNAP_SIGMA_BUMPED: { label: 'Bloqueada pelo LacI!', x: 465, y: 392, tone: 'repressor' },
+  TRANSCRIPTION_BASAL: { label: 'Transcrição Basal', x: 415, y: 392, tone: 'warning' },
+  TRANSCRIPTION_HIGH: { label: 'Operon ON · 100%!', x: 415, y: 382, tone: 'success' },
+  GLUCOSE_DROP: { label: 'Glicose Inibiu AC!', x: 790, y: 145, tone: 'warning' },
+  LACTOSE_CLOSED: { label: 'LacI Bloqueando (O)', x: 570, y: 382, tone: 'repressor' },
+  INDUCER_EXCLUSION: { label: 'EIIA · LacY Travado!', x: 340, y: 145, tone: 'repressor' },
+  PDE_CLEAVED: { label: 'PDE · CAP-cAMP OFF', x: 245, y: 382, tone: 'activator' },
+  ALLOLACTOSE_CLEARED: { label: 'Alolactose Dissipada', x: 570, y: 382, tone: 'repressor' },
+  HOMEOSTASIS_SURGE: { label: 'Sobrecarga de Glicose!', x: 956, y: 145, tone: 'warning' },
+  METABOLIC_RESET: { label: 'AC & LacY Liberados', x: 600, y: 165, tone: 'activator' },
+  HOMEOSTASIS_STABILIZED: { label: 'Operon OFF · Equilíbrio!', x: 570, y: 382, tone: 'success' },
+};
+
+export interface BriefingVisualItem {
+  badge: string;
+  title: string;
+  detail: string;
+  tone: 'glucose' | 'lactose' | 'operon' | 'ideal' | 'waves' | 'noguide';
+}
+
 export interface LevelBriefing {
   eyebrow: string;
   title: string;
-  context: string;
-  mission: string;
+  summary: string;
+  items: BriefingVisualItem[];
   ctaLabel: string;
 }
 
 export const LAC_BRIEFING: LevelBriefing = {
   eyebrow: 'Nível 1 · Operon lac',
-  title: 'Crise Metabólica em <em>Escherichia coli</em>',
-  context:
-    'Esta bactéria <em>Escherichia coli</em> vive no intestino humano. Após a ingestão de leite, o ambiente externo ficou carregado de lactose, enquanto a glicose — seu substrato preferencial — tornou-se escassa.',
-  mission:
-    'Sua missão é explorar o interior da célula, descobrir como os componentes interagem e ativar o operon lac para produzir enzimas capazes de metabolizar a lactose.',
+  title: 'Controle de Expressão em <em>Escherichia coli</em>',
+  summary:
+    'Esta bactéria <em>E. coli</em> está consumindo glicose no intestino humano. Em instantes, a glicose externa vai se esgotar e uma onda de lactose chegará ao meio — você precisará assumir o controle do operon para mantê-la viva.',
+  items: [
+    { badge: '1 · CRISE', title: 'Glicose acaba', detail: 'Lactose chega ao meio externo.', tone: 'glucose' },
+    { badge: '2 · ATIVAR', title: 'Ligue o Operon', detail: 'Solte LacI e ative CAP-cAMP.', tone: 'lactose' },
+    { badge: '3 · POUPAR', title: 'Desligue no pico', detail: 'Inverta o ciclo com glicose alta.', tone: 'operon' },
+  ],
   ctaLabel: 'Entrar na Célula',
+};
+
+export type ChallengeBriefing = LevelBriefing;
+
+export const LAC_CHALLENGE_BRIEFING: ChallengeBriefing = {
+  eyebrow: 'Etapa 2 · Domínio Real',
+  title: 'Desafio de Homeostase (40s)',
+  summary:
+    'Sem guias: use o que aprendeu e mantenha o equilíbrio na célula por 40s enquanto o meio externo varia.',
+  items: [],
+  ctaLabel: 'Iniciar Desafio (40s)',
 };
 
 export const LAC_INITIAL_NOTE = {
@@ -26,7 +217,7 @@ export const LAC_INITIAL_NOTE = {
   role: 'Guia da Fase',
   title: 'Crise Metabólica: Como Começar',
   description:
-    'A E. coli está no intestino com bastante lactose fora da célula e pouca glicose. Primeiro passo: clique nas estruturas da célula para inspecioná-las e tente levar a Lactose externa até o Canal de Lactose na membrana para iniciar a resposta.',
+    'A E. coli inicia consumindo glicose; quando ela acaba, a lactose chega ao meio. Consulte este Notebook sempre que quiser revisar o papel de cada molécula ou estrutura celular.',
 } as const;
 
 export interface MutationOption {
@@ -117,6 +308,24 @@ export const LAC_MOLECULE_CATALOG: ReadonlyArray<Omit<MoleculeSpec, 'discovered'
     manualEntry:
       'Complexo CAP-cAMP: Forma ativa da proteína CAP ligada ao cAMP. Encaixa-se no sítio CAP a montante do promotor e aumenta drasticamente o recrutamento da RNApol, elevando a transcrição de basal para máxima.',
   },
+  {
+    id: 'pde',
+    label: 'PDE',
+    fullName: 'Fosfodiesterase (PDE)',
+    role: 'enzyme',
+    summary: 'Enzima que hidrolisa o cAMP em AMP inativo, desmontando o complexo CAP-cAMP no Sítio CAP.',
+    manualEntry:
+      'Fosfodiesterase (PDE): Degrada o cAMP residual em AMP quando a célula já possui glicose abundante, desativando o controle positivo e desdobrando o DNA.',
+  },
+  {
+    id: 'eiia',
+    label: 'EIIA^Glc',
+    fullName: 'Proteína EIIA^Glc (Exclusão de Indutor)',
+    role: 'repressor',
+    summary: 'Na presença de glicose abundante, liga-se fisicamente à Lactose Permease (LacY) e bloqueia a entrada de lactose.',
+    manualEntry:
+      'EIIA^Glc (Sistema PTS): Em sua forma desfosforilada (glicose alta), liga-se diretamente à permease LacY, bloqueando o transporte de lactose (Exclusão de Indutor) e acelerando o desligamento do operon lac.',
+  },
 ];
 
 export interface StageContextInfo {
@@ -136,7 +345,7 @@ export const LAC_STAGE_CONTEXT_INFO: Record<string, StageContextInfo> = {
     title: 'Canal de Lactose (LacY / Permease)',
     description:
       'Transportador de membrana responsável pela entrada de lactose do meio extracelular para o citoplasma.',
-    hint: 'Para ativar o transporte, arraste uma molécula de Lactose externa até este canal.',
+    hint: 'Arraste Lactose externa para abrir o transporte; na sobrecarga de glicose, use EIIA^Glc para travá-lo (Exclusão de Indutor).',
   },
   'channel-glucose': {
     id: 'channel-glucose',
@@ -252,3 +461,35 @@ export const LAC_EXIT_MUTATION: ExitMutationChallenge = {
   successSummary:
     'Expressão constitutiva diagnosticada com precisão. Telemetria do Nível 1 salva e Nível 2 (Cromatina) desbloqueado!',
 };
+
+export interface BossRescuePlasmid {
+  id: 'cap-plus' | 'laci-plus' | 'promoter-plus';
+  badge: string;
+  title: string;
+  subtitle: string;
+  correct: boolean;
+}
+
+export const LAC_BOSS_PLASMIDS: readonly BossRescuePlasmid[] = [
+  {
+    id: 'cap-plus',
+    badge: 'Plasmídeo A',
+    title: 'Gene CAP+',
+    subtitle: 'Cópia funcional do ativador de controle positivo',
+    correct: false,
+  },
+  {
+    id: 'laci-plus',
+    badge: 'Plasmídeo B',
+    title: 'Gene lacI+',
+    subtitle: 'Cópia funcional do repressor LacI (atua em trans)',
+    correct: true,
+  },
+  {
+    id: 'promoter-plus',
+    badge: 'Plasmídeo C',
+    title: 'Promotor P+',
+    subtitle: 'Sequência consenso do sítio da RNA Polimerase',
+    correct: false,
+  },
+];

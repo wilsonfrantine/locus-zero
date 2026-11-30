@@ -10,6 +10,17 @@ export type MoleculeRole =
 
 export type CellEnvironment = 'cytoplasm' | 'nucleus';
 
+export type NudgeLayer = 0 | 1 | 2;
+
+export interface BiologicalNudge {
+  stepId: string;
+  sourceId?: string;
+  targetId?: string;
+  objectiveText: string;
+  biologicalReason: string;
+  clueId?: string;
+}
+
 export interface SvgPoint {
   x: number;
   y: number;
@@ -84,12 +95,21 @@ export interface PersistedAssessmentState {
   updatedAt: number;
 }
 
+export interface ChallengeProgressHud {
+  elapsedMs: number;
+  targetMs: number;
+  inIdealRange: boolean;
+}
+
 export interface HudStatusState {
   levelId: string;
   levelLabel: string;
   statusText: string;
   cellHealth: number; // 0..100
   severity: 'ok' | 'warning' | 'danger';
+  glucoseLevel?: number; // 0..100
+  phase?: 'glucose-intro' | 'crisis' | 'surge' | 'challenge' | 'stabilized' | 'autonomous';
+  challengeProgress?: ChallengeProgressHud;
 }
 
 export interface DropZoneConfig {
@@ -140,10 +160,16 @@ export interface AppEventMap {
   'clues:inspect': {
     clue: InvestigativeClue;
   };
+  'clues:highlight': {
+    clueId: string | null;
+    pulseHeader?: boolean;
+  };
   'pool:inspect': { moleculeId: MoleculeId };
   'notebook:note': NotebookNote;
   'notebook:count': { count: number };
   'interaction:scan': { moleculeId: MoleculeId };
+  'interaction:discover': { moleculeId: MoleculeId };
+  'interaction:drop-hover': { moleculeId: MoleculeId; zoneId: ZoneId | null };
   'interaction:selection-changed': { moleculeId: MoleculeId | null };
   'interaction:apply': {
     moleculeId: MoleculeId;
@@ -154,6 +180,10 @@ export interface AppEventMap {
   'manual:opened': { levelId: string; moleculeId?: MoleculeId };
   'manual:closed': { levelId: string };
   'manual:hint': { moleculeId?: MoleculeId; consecutiveErrors: number };
+  'audio:mood': { mood: 'normal' | 'surge' | 'stabilized' };
+  'audio:countdown': { kind: 'tick' | 'go'; step?: number };
+  'audio:stage-clear': { stage: number };
+  'audio:boss-alert': { bossId: string };
   'assessment:updated': { state: PersistedAssessmentState };
   'level:completed': { levelId: string; nextLevelId: string | null };
 }

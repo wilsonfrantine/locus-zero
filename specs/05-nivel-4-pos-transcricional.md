@@ -1,5 +1,7 @@
 # 05 — Nível 4: O Filtro Pós-Transcricional (Splicing, Estabilidade e RNAi)
 
+> **Pré-requisito de Fluxo ([specs/00-visao-e-design-system.md](./00-visao-e-design-system.md#L93)):** Antes de codificar `PostTransEngine.ts` e `PostTransView.ts`, expandir esta spec com (1) a cadeia causal do **Mecanismo Biológico Primeiro** e (2) a **Tabela de Nudge Visual em 3 Camadas** (`getNextBiologicalNudge`) usando [specs/02-nivel-1-operon-lac.md](./02-nivel-1-operon-lac.md) como referência.
+
 ## 1. Cenário e Crise Celular (Fase Final)
 - **Ambiente:** Fronteira **Núcleo-Citoplasma** (metade superior com fundo `--bg-nucleus-*`, membrana nuclear com um poro central dividindo a tela, metade inferior com fundo `--bg-cytoplasm-*`).
 - **Situação Inicial:** A transcrição já ocorreu, mas a célula enfrenta uma crise dupla (alerta vermelho):

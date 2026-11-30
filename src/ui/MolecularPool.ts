@@ -27,12 +27,15 @@ export class MolecularPool {
   private readonly bus: EventBus;
   private readonly unsubscribers: Array<() => void> = [];
   private clues: InvestigativeClue[] = [];
+  private highlightedClueId: string | null = null;
+  private headerPulseTimer: number | null = null;
 
   constructor(container: HTMLElement, options: MolecularPoolOptions) {
     this.bus = options.bus;
 
     this.root = document.createElement('section');
     this.root.className = 'molecular-pool';
+    this.root.hidden = true;
     this.root.dataset.collapsed = 'true';
     this.root.dataset.interacted = 'false';
     this.root.setAttribute('aria-label', 'Pistas');
@@ -121,6 +124,13 @@ export class MolecularPool {
       this.bus.on('clues:updated', ({ clues }) => {
         this.setClues(clues);
       }),
+      this.bus.on('clues:highlight', ({ clueId, pulseHeader }) => {
+        this.highlightedClueId = clueId;
+        this.syncClueHighlightAttributes();
+        if (pulseHeader) {
+          this.triggerHeaderPulse();
+        }
+      }),
     );
 
     container.appendChild(this.root);
@@ -156,7 +166,11 @@ export class MolecularPool {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'clue-chip';
+      btn.dataset.clueId = clue.id;
       btn.dataset.solved = clue.solved ? 'true' : 'false';
+      if (this.highlightedClueId === clue.id && !clue.solved) {
+        btn.dataset.nudge = 'true';
+      }
       btn.title = clue.detailText;
       btn.innerHTML = `
         <span class="clue-chip__status" aria-hidden="true">${clue.solved ? '✓' : '?'}</span>
@@ -170,6 +184,33 @@ export class MolecularPool {
     }
   }
 
+  private syncClueHighlightAttributes(): void {
+    const chips = this.listEl.querySelectorAll<HTMLButtonElement>('.clue-chip');
+    for (const chip of chips) {
+      const id = chip.dataset.clueId;
+      const solved = chip.dataset.solved === 'true';
+      if (id && this.highlightedClueId === id && !solved) {
+        chip.dataset.nudge = 'true';
+      } else {
+        delete chip.dataset.nudge;
+      }
+    }
+  }
+
+  private triggerHeaderPulse(): void {
+    if (this.headerPulseTimer !== null) {
+      window.clearTimeout(this.headerPulseTimer);
+      this.headerPulseTimer = null;
+    }
+    this.toggleBtnEl.classList.remove('is-phase-pulsing');
+    void this.toggleBtnEl.offsetWidth;
+    this.toggleBtnEl.classList.add('is-phase-pulsing');
+    this.headerPulseTimer = window.setTimeout(() => {
+      this.toggleBtnEl.classList.remove('is-phase-pulsing');
+      this.headerPulseTimer = null;
+    }, 1600);
+  }
+
   private escapeHtml(text: string): string {
     return text
       .replaceAll('&', '&amp;')
@@ -180,6 +221,10 @@ export class MolecularPool {
   }
 
   destroy(): void {
+    if (this.headerPulseTimer !== null) {
+      window.clearTimeout(this.headerPulseTimer);
+      this.headerPulseTimer = null;
+    }
     for (const unsub of this.unsubscribers) {
       unsub();
     }

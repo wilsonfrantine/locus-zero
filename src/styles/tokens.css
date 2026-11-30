@@ -26,6 +26,11 @@
   --status-ok: #22c55e;
   --status-danger: #ef4444;
 
+  /* Atmosfera Celular Reativa (Camada 0 — Feedback Diegético) */
+  --cell-glow-crisis: rgba(244, 63, 94, 0.16);
+  --cell-glow-healthy: rgba(16, 185, 129, 0.16);
+  --cell-glow-surge: rgba(245, 158, 11, 0.18);
+
   /* Tipografia */
   --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;

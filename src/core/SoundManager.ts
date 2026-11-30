@@ -21,14 +21,18 @@ export class SoundManager {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private ambientGain: GainNode | null = null;
+  private ambientFilter: BiquadFilterNode | null = null;
   private sfxGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
 
   private muted = false;
   private unlocked = false;
   private currentLevelId: string | null = null;
+  private currentMood: 'normal' | 'surge' | 'stabilized' = 'normal';
   private activeAmbientCleanup: (() => void) | null = null;
+  private ambientRequestId = 0;
   private readonly mp3BufferCache = new Map<string, AudioBuffer | null>();
+  private readonly unlockListeners = new Set<() => void>();
 
   constructor(options: SoundManagerOptions) {
     this.storage = options.storage;
@@ -38,6 +42,14 @@ export class SoundManager {
       options.bus.on('interaction:scan', () => {
         this.playScan();
       }),
+      options.bus.on('interaction:discover', () => {
+        this.playScan();
+      }),
+      options.bus.on('interaction:drop-hover', ({ zoneId }) => {
+        if (zoneId) {
+          this.playHoverTick();
+        }
+      }),
       options.bus.on('interaction:selection-changed', ({ moleculeId }) => {
         if (moleculeId) {
           this.playSoftSelect();
@@ -45,6 +57,22 @@ export class SoundManager {
       }),
       options.bus.on('feedback:action', (feedback) => {
         this.playForFeedbackCode(feedback.eventCode, feedback.valid);
+      }),
+      options.bus.on('audio:mood', ({ mood }) => {
+        this.setMood(mood);
+      }),
+      options.bus.on('audio:countdown', ({ kind, step }) => {
+        if (kind === 'go') {
+          this.playCountdownGo();
+        } else {
+          this.playCountdownTick(step);
+        }
+      }),
+      options.bus.on('audio:stage-clear', () => {
+        this.playStageClear();
+      }),
+      options.bus.on('audio:boss-alert', () => {
+        this.playBossAlert();
       }),
       options.bus.on('level:completed', () => {
         this.playSuccess();
@@ -54,6 +82,21 @@ export class SoundManager {
 
   isMuted(): boolean {
     return this.muted;
+  }
+
+  isUnlocked(): boolean {
+    return this.unlocked;
+  }
+
+  onUnlocked(listener: () => void): () => void {
+    if (this.unlocked) {
+      listener();
+      return () => {};
+    }
+    this.unlockListeners.add(listener);
+    return () => {
+      this.unlockListeners.delete(listener);
+    };
   }
 
   toggleMute(): boolean {
@@ -66,38 +109,56 @@ export class SoundManager {
     return this.muted;
   }
 
-  async unlock(): Promise<void> {
-    if (typeof window === 'undefined') return;
+  async unlock(): Promise<boolean> {
+    if (typeof window === 'undefined') return false;
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
+    if (!AudioCtx) return false;
 
     if (!this.ctx) {
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
       this.ambientGain = this.ctx.createGain();
+      this.ambientFilter = this.ctx.createBiquadFilter();
       this.sfxGain = this.ctx.createGain();
 
       this.ambientGain.gain.value = 0.22;
+      this.ambientFilter.type = 'lowpass';
+      this.ambientFilter.frequency.value = 18000;
+      this.ambientFilter.Q.value = 0.8;
       this.sfxGain.gain.value = 0.55;
 
-      this.ambientGain.connect(this.masterGain);
+      this.ambientGain.connect(this.ambientFilter);
+      this.ambientFilter.connect(this.masterGain);
       this.sfxGain.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
       this.syncMasterGain(true);
+      this.setMood(this.currentMood);
     }
 
     if (this.ctx.state === 'suspended') {
       try {
         await this.ctx.resume();
       } catch {
-        return;
+        return false;
       }
     }
 
+    if ((this.ctx.state as string) !== 'running') {
+      return false;
+    }
+
+    const newlyUnlocked = !this.unlocked;
     this.unlocked = true;
+    if (newlyUnlocked) {
+      for (const listener of this.unlockListeners) {
+        listener();
+      }
+      this.unlockListeners.clear();
+    }
     if (this.currentLevelId && !this.activeAmbientCleanup) {
       void this.startAmbientForLevel(this.currentLevelId);
     }
+    return true;
   }
 
   setLevel(levelId: string): void {
@@ -111,9 +172,26 @@ export class SoundManager {
   setDucking(ducked: boolean): void {
     if (!this.ctx || !this.ambientGain) return;
     const now = this.ctx.currentTime;
-    const target = ducked ? 0.09 : 0.22;
+    const target = ducked ? 0.09 : this.currentMood === 'surge' ? 0.19 : 0.22;
     this.ambientGain.gain.cancelScheduledValues(now);
     this.ambientGain.gain.setTargetAtTime(target, now, 0.25);
+  }
+
+  setMood(mood: 'normal' | 'surge' | 'stabilized'): void {
+    this.currentMood = mood;
+    if (!this.ctx || !this.ambientFilter || !this.ambientGain) return;
+    const now = this.ctx.currentTime;
+    if (mood === 'surge') {
+      this.ambientFilter.frequency.cancelScheduledValues(now);
+      this.ambientFilter.frequency.setTargetAtTime(950, now, 0.35);
+      this.ambientGain.gain.cancelScheduledValues(now);
+      this.ambientGain.gain.setTargetAtTime(0.19, now, 0.35);
+    } else {
+      this.ambientFilter.frequency.cancelScheduledValues(now);
+      this.ambientFilter.frequency.setTargetAtTime(18000, now, 0.4);
+      this.ambientGain.gain.cancelScheduledValues(now);
+      this.ambientGain.gain.setTargetAtTime(0.22, now, 0.4);
+    }
   }
 
   playForFeedbackCode(eventCode: string, valid: boolean): void {
@@ -124,24 +202,36 @@ export class SoundManager {
         break;
       case 'LACTOSE_CLOSED':
       case 'GLUCOSE_CLOSED':
+      case 'ALLOLACTOSE_CLEARED':
         this.playChannelClose();
         break;
       case 'ALLOSTERIC_SHIFT':
+      case 'AUTONOMOUS_STARTED':
+      case 'PDE_CLEAVED':
+      case 'DIAUXIC_SHIFT':
+      case 'METABOLIC_RESET':
         this.playUnlock();
         break;
       case 'COMPLEX_FORMED':
+      case 'RNAP_SIGMA_FORMED':
         this.playCraft();
         break;
       case 'CAP_CAMP_BOUND':
+      case 'INDUCER_EXCLUSION':
         this.playLock();
         break;
       case 'TRANSCRIPTION_BASAL':
         this.playLock();
         break;
       case 'TRANSCRIPTION_HIGH':
+      case 'HOMEOSTASIS_STABILIZED':
         this.playSuccess();
         break;
+      case 'HOMEOSTASIS_SURGE':
+        this.playSurgeAlert();
+        break;
       case 'BUMP_REPRESSOR':
+      case 'RNAP_SIGMA_BUMPED':
         this.playBump();
         break;
       default:
@@ -165,6 +255,13 @@ export class SoundManager {
     if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
     this.playTone(ctx, { freq: 440, endFreq: 520, duration: 0.09, gain: 0.08, type: 'sine', start: now });
+  }
+
+  playHoverTick(): void {
+    const ctx = this.readyCtx();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    this.playTone(ctx, { freq: 620, endFreq: 780, duration: 0.055, gain: 0.045, type: 'sine', start: now });
   }
 
   playLock(): void {
@@ -226,21 +323,91 @@ export class SoundManager {
     this.playTone(ctx, { freq: 220, endFreq: 170, duration: 0.16, gain: 0.12, type: 'triangle', start: now });
   }
 
+  playSurgeAlert(): void {
+    const ctx = this.readyCtx();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    this.playTone(ctx, { freq: 523.25, endFreq: 440, duration: 0.22, gain: 0.12, type: 'triangle', start: now });
+    this.playTone(ctx, { freq: 440, endFreq: 392, duration: 0.28, gain: 0.11, type: 'sine', start: now + 0.14 });
+  }
+
   playSuccess(): void {
     const ctx = this.readyCtx();
     if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
-    const notes = [523.25, 659.25, 783.99, 1046.5];
-    notes.forEach((freq, idx) => {
-      this.playTone(ctx, {
-        freq,
-        endFreq: freq,
-        duration: idx === notes.length - 1 ? 0.55 : 0.28,
-        gain: 0.11,
-        type: 'sine',
-        start: now + idx * 0.08,
-      });
+    // Acorde Major-9th cristalino em timbre quente de marimba/vidro (sutil e orgânico)
+    this.playWarmBell(ctx, { freq: 587.33, start: now, duration: 0.45, gain: 0.085 });
+    this.playWarmBell(ctx, { freq: 880.0, start: now + 0.09, duration: 0.52, gain: 0.09 });
+    this.playWarmBell(ctx, { freq: 1318.51, start: now + 0.18, duration: 0.85, gain: 0.08 });
+    this.playTone(ctx, {
+      freq: 293.66,
+      endFreq: 293.66,
+      duration: 0.8,
+      gain: 0.08,
+      type: 'sine',
+      start: now + 0.18,
     });
+  }
+
+  playCountdownTick(step = 3): void {
+    const ctx = this.readyCtx();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    const freq = step === 1 ? 587.33 : step === 2 ? 493.88 : 440;
+    this.playTone(ctx, {
+      freq,
+      endFreq: freq * 1.02,
+      duration: 0.18,
+      gain: 0.13,
+      type: 'sine',
+      start: now,
+    });
+  }
+
+  playCountdownGo(): void {
+    const ctx = this.readyCtx();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    this.playTone(ctx, { freq: 587.33, endFreq: 587.33, duration: 0.34, gain: 0.14, type: 'sine', start: now });
+    this.playTone(ctx, { freq: 880, endFreq: 880, duration: 0.44, gain: 0.13, type: 'sine', start: now + 0.05 });
+  }
+
+  playStageClear(): void {
+    const ctx = this.readyCtx();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    // Impacto grave suave + motivo de 4 notas em marimba de vidro + shimmer Dmaj9
+    this.playTone(ctx, { freq: 135, endFreq: 54, duration: 0.18, gain: 0.19, type: 'sine', start: now });
+    this.playWarmBell(ctx, { freq: 587.33, start: now + 0.04, duration: 0.24, gain: 0.11 });
+    this.playWarmBell(ctx, { freq: 739.99, start: now + 0.15, duration: 0.24, gain: 0.11 });
+    this.playWarmBell(ctx, { freq: 880.0, start: now + 0.26, duration: 0.28, gain: 0.12 });
+    this.playWarmBell(ctx, { freq: 1174.66, start: now + 0.4, duration: 1.05, gain: 0.13 });
+    // Cama harmônica Dmaj9
+    this.playTone(ctx, { freq: 146.83, endFreq: 146.83, duration: 1.05, gain: 0.14, type: 'sine', start: now + 0.4 });
+    this.playWarmBell(ctx, { freq: 440.0, start: now + 0.4, duration: 1.05, gain: 0.06 });
+    this.playWarmBell(ctx, { freq: 659.25, start: now + 0.4, duration: 1.05, gain: 0.075 });
+    this.playWarmBell(ctx, { freq: 739.99, start: now + 0.4, duration: 1.05, gain: 0.065 });
+  }
+
+  playBossAlert(): void {
+    const ctx = this.readyCtx();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    // Duplo pulso sonar grave + acorde cinematográfico menor-9 (sem sirene estridente)
+    this.playTone(ctx, { freq: 92, endFreq: 55, duration: 0.26, gain: 0.18, type: 'sine', start: now });
+    this.playWarmBell(ctx, { freq: 587.33, start: now, duration: 0.28, gain: 0.09, shimmer: 0.15 });
+    this.playTone(ctx, { freq: 622.25, endFreq: 587.33, duration: 0.22, gain: 0.06, type: 'triangle', start: now });
+
+    this.playTone(ctx, { freq: 92, endFreq: 55, duration: 0.24, gain: 0.18, type: 'sine', start: now + 0.42 });
+    this.playWarmBell(ctx, { freq: 587.33, start: now + 0.42, duration: 0.24, gain: 0.09, shimmer: 0.15 });
+    this.playTone(ctx, { freq: 622.25, endFreq: 587.33, duration: 0.2, gain: 0.06, type: 'triangle', start: now + 0.42 });
+
+    // Acorde tenso final (D menor 9)
+    this.playTone(ctx, { freq: 73.42, endFreq: 73.42, duration: 1.1, gain: 0.17, type: 'triangle', start: now + 0.88 });
+    this.playTone(ctx, { freq: 146.83, endFreq: 146.83, duration: 1.1, gain: 0.11, type: 'sine', start: now + 0.88 });
+    this.playWarmBell(ctx, { freq: 349.23, start: now + 0.88, duration: 1.05, gain: 0.075, shimmer: 0.12 });
+    this.playWarmBell(ctx, { freq: 440.0, start: now + 0.88, duration: 1.05, gain: 0.075, shimmer: 0.12 });
+    this.playWarmBell(ctx, { freq: 659.25, start: now + 0.88, duration: 1.05, gain: 0.075, shimmer: 0.12 });
   }
 
   destroy(): void {
@@ -283,6 +450,7 @@ export class SoundManager {
   }
 
   private async startAmbientForLevel(levelId: string): Promise<void> {
+    const requestId = ++this.ambientRequestId;
     this.stopAmbient();
     const ctx = this.ctx;
     if (!ctx || !this.ambientGain) return;
@@ -290,9 +458,12 @@ export class SoundManager {
     const url = `./audio/ambient-${levelId}.mp3`;
     const buffer = await this.loadMp3Buffer(ctx, url);
 
-    // Garante que ainda estamos na mesma fase após o fetch assíncrono
-    if (this.currentLevelId !== levelId || !this.ctx || !this.ambientGain) return;
+    // Garante que esta ainda é a requisição mais recente e estamos na mesma fase após o fetch assíncrono
+    if (requestId !== this.ambientRequestId || this.currentLevelId !== levelId || !this.ctx || !this.ambientGain) {
+      return;
+    }
 
+    this.stopAmbient();
     if (buffer) {
       this.startMp3Loop(ctx, buffer);
     } else {
@@ -485,6 +656,53 @@ export class SoundManager {
 
     osc.start(opts.start);
     osc.stop(opts.start + opts.duration + 0.02);
+  }
+
+  private playWarmBell(
+    ctx: AudioContext,
+    opts: {
+      freq: number;
+      start: number;
+      duration: number;
+      gain: number;
+      shimmer?: number;
+    },
+  ): void {
+    if (!this.sfxGain) return;
+    const fundamental = ctx.createOscillator();
+    const overtone = ctx.createOscillator();
+    const overtoneGain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const env = ctx.createGain();
+
+    fundamental.type = 'sine';
+    fundamental.frequency.setValueAtTime(opts.freq, opts.start);
+
+    overtone.type = 'triangle';
+    overtone.frequency.setValueAtTime(opts.freq * 2, opts.start);
+    overtoneGain.gain.setValueAtTime(opts.shimmer ?? 0.2, opts.start);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(3600, opts.freq * 5), opts.start);
+    filter.frequency.exponentialRampToValueAtTime(
+      Math.max(700, opts.freq * 1.5),
+      opts.start + opts.duration,
+    );
+
+    env.gain.setValueAtTime(0.0001, opts.start);
+    env.gain.linearRampToValueAtTime(opts.gain, opts.start + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.0001, opts.start + opts.duration);
+
+    fundamental.connect(filter);
+    overtone.connect(overtoneGain);
+    overtoneGain.connect(filter);
+    filter.connect(env);
+    env.connect(this.sfxGain);
+
+    fundamental.start(opts.start);
+    overtone.start(opts.start);
+    fundamental.stop(opts.start + opts.duration + 0.02);
+    overtone.stop(opts.start + opts.duration + 0.02);
   }
 
   private playFilteredNoise(

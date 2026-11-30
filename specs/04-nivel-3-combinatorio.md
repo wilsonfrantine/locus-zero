@@ -1,5 +1,7 @@
 # 04 — Nível 3: O Painel Combinatório (Controle Transcricional Eucariótico)
 
+> **Pré-requisito de Fluxo ([specs/00-visao-e-design-system.md](./00-visao-e-design-system.md#L93)):** Antes de codificar `CombinatorialEngine.ts` e `CombinatorialView.ts`, expandir esta spec com (1) a cadeia causal do **Mecanismo Biológico Primeiro** e (2) a **Tabela de Nudge Visual em 3 Camadas** (`getNextBiologicalNudge`) usando [specs/02-nivel-1-operon-lac.md](./02-nivel-1-operon-lac.md) como referência.
+
 ## 1. Cenário e Crise Celular
 - **Ambiente:** Núcleo de um **Hepatócito** (célula do fígado, fundo `--bg-nucleus-*`). Um indicador discreto no HUD mostra: *"Genoma: 100% idêntico ao de um Neurônio | Tecido atual: Fígado"*.
 - **Situação Inicial:** O locus do gene da **Albumina (`ALB`)** já está em eucromatina aberta, mas a transcrição está desligada. Sem albumina, o organismo perde o equilíbrio osmótico sanguíneo (barra de status em alerta vermelho).

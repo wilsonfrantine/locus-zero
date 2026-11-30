@@ -118,6 +118,9 @@ Botão "Exportar Comprovante" (Print/PDF via @media print): Gera um relatório l
   - **Game Over (5º erro / 0 vidas):** ao perder as 3 vidas, a fase exibe tela de **Game Over** com reinício imediato da fase e incremento do contador de tentativas (`attempts`).
 - **Trava de Saída como Bônus:** ao estabilizar a célula, o aluno já visualiza o score obtido na fase; o Desafio de Mutação concede **pontos de bônus** (ex.: `+20 pts` na 1ª tentativa, `+12 pts` na 2ª, `+6 pts` na 3ª+), sem punir a nota base da simulação.
 - **Aprendizado por Maestria com Transparência:** repetição livre permitida para consolidar o aprendizado, registrando no histórico/comprovante o número de tentativas da fase (ex.: `Concluído na 2ª tentativa`).
+- **Nudge Visual Sem Penalidade (Regra de Fluxo — `specs/00` Seção 8):**
+  - Cada `*Engine.ts` pode expor um método puro `getNextBiologicalNudge(state): BiologicalNudge | null` retornando `{ stepId, sourceId, targetId, objectiveText, biologicalReason }` sem qualquer dependência de DOM.
+  - O acionamento automático dos nudges visuais (Camada 0 diegética, Camada 1 pulso após ~6–8s e Camada 2 arco guia após ~14–16s ou 2 erros consecutivos) é um mecanismo de **clareza de fluxo e acessibilidade**: **nunca desconta pontos do score nem consome vidas**. Apenas ações inválidas após o escudo de 2 erros e reaberturas repetidas do manual impactam a rubrica.
 
 ### Itens ainda em análise para fases futuras
 - **Variação determinística por matrícula:** embaralhar alternativas ou variar cepas mutantes equivalentes usando a matrícula como semente (anti-cola).

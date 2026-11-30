@@ -19,6 +19,12 @@ export class StatusHUD {
   private readonly statusEl: HTMLElement;
   private readonly healthFillEl: HTMLElement;
   private readonly healthValueEl: HTMLElement;
+  private readonly glucoseGaugeEl: HTMLElement;
+  private readonly glucoseFillEl: HTMLElement;
+  private readonly glucoseValueEl: HTMLElement;
+  private readonly challengePillEl: HTMLElement;
+  private readonly challengeFillEl: HTMLElement;
+  private readonly challengeValueEl: HTMLElement;
   private readonly zoomControlEl: HTMLElement;
   private readonly zoomTriggerBtnEl: HTMLButtonElement;
   private readonly zoomValueEl: HTMLElement;
@@ -40,17 +46,39 @@ export class StatusHUD {
       <div class="status-hud__brand">
         <span class="status-hud__dot" data-severity="ok" aria-hidden="true"></span>
         <div class="status-hud__titles">
-          <span class="status-hud__status">Pronto para iniciar</span>
+          <span class="status-hud__status">Nível 1 · Operon lac</span>
         </div>
       </div>
       <div class="status-hud__metrics">
-        <div class="health-gauge" aria-label="Saúde celular">
-          <span class="health-gauge__label">HOMEÓSTASE</span>
+        <div class="glucose-gauge glucose-gauge--hero" aria-label="Nível de glicose intracelular" data-zone="ideal" hidden>
+          <span class="glucose-gauge__label">
+            <span class="glucose-gauge__dot" aria-hidden="true"></span>
+            GLICOSE
+          </span>
+          <div class="glucose-gauge__track">
+            <span class="glucose-gauge__ideal-band" style="left: 35%; width: 40%" title="Faixa ideal de glicose (35%–75%)"></span>
+            <span class="glucose-gauge__mark glucose-gauge__mark--low" style="left: 35%" title="Limiar baixo (35%) — reativa AC e libera LacY"></span>
+            <span class="glucose-gauge__mark glucose-gauge__mark--high" style="left: 75%" title="Limiar alto (75%) — inibe AC"></span>
+            <div class="glucose-gauge__fill" style="width: 0%"></div>
+          </div>
+          <span class="glucose-gauge__value">0%</span>
+        </div>
+        <div class="challenge-timer-pill" data-in-range="true" hidden aria-label="Tempo de estabilidade na faixa ideal">
+          <span class="challenge-timer-pill__label">ESTÁVEL</span>
+          <div class="challenge-timer-pill__track">
+            <div class="challenge-timer-pill__fill" style="width: 0%"></div>
+          </div>
+          <span class="challenge-timer-pill__value">0s / 40s</span>
+        </div>
+        <div class="health-gauge health-gauge--secondary" aria-label="Homeostase energética">
+          <span class="health-gauge__label">ATP</span>
           <div class="health-gauge__track">
             <div class="health-gauge__fill" style="width: 100%"></div>
           </div>
           <span class="health-gauge__value">100%</span>
         </div>
+      </div>
+      <div class="status-hud__actions">
         <div class="hud-zoom-control" data-open="false">
           <button type="button" class="hud-zoom-trigger" aria-label="Controle de zoom (clique para slider ou arraste para ajustar)" title="Zoom: clique ou arraste">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -89,6 +117,12 @@ export class StatusHUD {
     this.statusEl = this.root.querySelector('.status-hud__status') as HTMLElement;
     this.healthFillEl = this.root.querySelector('.health-gauge__fill') as HTMLElement;
     this.healthValueEl = this.root.querySelector('.health-gauge__value') as HTMLElement;
+    this.glucoseGaugeEl = this.root.querySelector('.glucose-gauge') as HTMLElement;
+    this.glucoseFillEl = this.root.querySelector('.glucose-gauge__fill') as HTMLElement;
+    this.glucoseValueEl = this.root.querySelector('.glucose-gauge__value') as HTMLElement;
+    this.challengePillEl = this.root.querySelector('.challenge-timer-pill') as HTMLElement;
+    this.challengeFillEl = this.root.querySelector('.challenge-timer-pill__fill') as HTMLElement;
+    this.challengeValueEl = this.root.querySelector('.challenge-timer-pill__value') as HTMLElement;
     this.zoomControlEl = this.root.querySelector('.hud-zoom-control') as HTMLElement;
     this.zoomTriggerBtnEl = this.root.querySelector('.hud-zoom-trigger') as HTMLButtonElement;
     this.zoomValueEl = this.root.querySelector('.hud-zoom-trigger__val') as HTMLElement;
@@ -198,11 +232,42 @@ export class StatusHUD {
 
   update(state: HudStatusState): void {
     const clampedHealth = Math.max(0, Math.min(100, Math.round(state.cellHealth)));
-    this.statusEl.textContent = state.statusText;
+    const phase = state.phase ?? 'crisis';
+    this.statusEl.textContent = state.levelLabel;
     this.dotEl.dataset.severity = state.severity;
+    this.root.dataset.phase = phase;
     this.healthFillEl.style.width = `${clampedHealth}%`;
     this.healthFillEl.dataset.low = clampedHealth < 45 ? 'true' : 'false';
+    this.healthFillEl.dataset.phase = phase;
     this.healthValueEl.textContent = `${clampedHealth}%`;
+
+    if (state.glucoseLevel !== undefined) {
+      const clampedGlucose = Math.max(0, Math.min(100, Math.round(state.glucoseLevel)));
+      const zone = clampedGlucose > 75 ? 'high' : clampedGlucose < 35 ? 'low' : 'ideal';
+      this.glucoseGaugeEl.hidden = false;
+      this.glucoseGaugeEl.dataset.zone = zone;
+      this.glucoseGaugeEl.dataset.phase = phase;
+      this.glucoseFillEl.style.width = `${clampedGlucose}%`;
+      this.glucoseValueEl.textContent = `${clampedGlucose}%`;
+      this.root.dataset.critical =
+        (clampedGlucose <= 20 || clampedHealth <= 20) && phase === 'crisis' ? 'true' : 'false';
+    } else {
+      this.glucoseGaugeEl.hidden = true;
+      this.root.dataset.critical = clampedHealth <= 20 && phase === 'crisis' ? 'true' : 'false';
+    }
+
+    if (state.challengeProgress) {
+      const { elapsedMs, targetMs, inIdealRange } = state.challengeProgress;
+      const pct = Math.max(0, Math.min(100, (elapsedMs / Math.max(1, targetMs)) * 100));
+      const elapsedSec = Math.floor(elapsedMs / 1000);
+      const targetSec = Math.round(targetMs / 1000);
+      this.challengePillEl.hidden = false;
+      this.challengePillEl.dataset.inRange = inIdealRange ? 'true' : 'false';
+      this.challengeFillEl.style.width = `${pct.toFixed(1)}%`;
+      this.challengeValueEl.textContent = `${elapsedSec}s / ${targetSec}s`;
+    } else {
+      this.challengePillEl.hidden = true;
+    }
   }
 
   setManualCount(count: number): void {

@@ -210,6 +210,14 @@ function bootstrap(): void {
       <div class="hud-layer" id="hud-layer"></div>
 
       <section class="landing-screen" id="landing-screen" aria-labelledby="landing-title">
+        <button type="button" class="landing-audio-pill" id="landing-audio-pill" aria-label="Ativar trilha sonora do menu">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+          <span>Ativar trilha sonora</span>
+        </button>
         <div class="landing-card">
           <div class="landing-logo">
             <svg class="landing-emblem" viewBox="0 0 72 72" aria-hidden="true">
@@ -241,7 +249,7 @@ function bootstrap(): void {
           <div class="landing-card__actions">
             <button type="button" class="btn-primary btn-start-game" id="start-mission-btn">
               <span class="btn-start-game__icon" aria-hidden="true">▶</span>
-              <span>Iniciar Missão</span>
+              <span class="btn-start-game__label">Iniciar Missão</span>
             </button>
             <span class="landing-card__saved" id="saved-progress-note" hidden></span>
             <button type="button" class="btn-ghost" id="reset-progress-btn" hidden>Reiniciar Progresso Salvo</button>
@@ -257,6 +265,8 @@ function bootstrap(): void {
   const hudLayer = document.getElementById('hud-layer') as HTMLElement;
   const landingScreen = document.getElementById('landing-screen') as HTMLElement;
   const startMissionBtn = document.getElementById('start-mission-btn') as HTMLButtonElement;
+  const startMissionLabelEl = startMissionBtn.querySelector('.btn-start-game__label') as HTMLElement;
+  const landingAudioPill = document.getElementById('landing-audio-pill') as HTMLButtonElement;
   const savedProgressNote = document.getElementById('saved-progress-note') as HTMLElement;
   const resetProgressBtn = document.getElementById('reset-progress-btn') as HTMLButtonElement;
 
@@ -306,6 +316,12 @@ function bootstrap(): void {
     }
   };
 
+  const getPortraitBaseScale = (): number => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    return w <= 540 && h > w ? 1.16 : 1;
+  };
+
   applyStageTransform = (): void => {
     if (zoomScale <= 1.01) {
       stopPanInertia();
@@ -318,9 +334,12 @@ function bootstrap(): void {
       panX = Math.max(-maxPanX, Math.min(maxPanX, panX));
       panY = Math.max(-maxPanY, Math.min(maxPanY, panY));
     }
-    stageSvg.style.transform = `translate(${panX.toFixed(1)}px, ${panY.toFixed(1)}px) scale(${zoomScale.toFixed(3)})`;
+    const effectiveScale = zoomScale * getPortraitBaseScale();
+    stageSvg.style.transform = `translate(${panX.toFixed(1)}px, ${panY.toFixed(1)}px) scale(${effectiveScale.toFixed(3)})`;
     hud.setZoomScale(zoomScale);
   };
+  applyStageTransform();
+  window.addEventListener('resize', () => applyStageTransform());
 
   stageLayerEl.addEventListener('pointerdown', (e) => {
     stopPanInertia();
@@ -433,13 +452,46 @@ function bootstrap(): void {
     resetProgressBtn.hidden = !hasSaved;
     if (hasSaved) {
       savedProgressNote.textContent = 'Sessão anterior preservada localmente.';
-      startMissionBtn.textContent = 'Continuar Missão';
+      startMissionLabelEl.textContent = 'Continuar Missão';
     } else {
-      startMissionBtn.textContent = 'Iniciar Missão';
+      startMissionLabelEl.textContent = 'Iniciar Missão';
     }
   };
 
   syncLandingProgressState();
+
+  // Estratégia de áudio no menu: define a trilha de introdução, tenta desbloqueio imediato
+  // e libera no primeiro gesto do usuário em qualquer lugar da página (com pill discreta enquanto bloqueado).
+  sound.setLevel('intro');
+  if (sound.isMuted()) {
+    landingAudioPill.hidden = true;
+  }
+
+  sound.onUnlocked(() => {
+    landingAudioPill.hidden = true;
+  });
+
+  const tryUnlockIntroAudio = async (): Promise<void> => {
+    const ok = await sound.unlock();
+    if (ok) {
+      window.removeEventListener('pointerdown', onFirstGesture, true);
+      window.removeEventListener('keydown', onFirstGesture, true);
+      window.removeEventListener('touchstart', onFirstGesture, true);
+    }
+  };
+
+  const onFirstGesture = (): void => {
+    void tryUnlockIntroAudio();
+  };
+
+  window.addEventListener('pointerdown', onFirstGesture, { capture: true, passive: true });
+  window.addEventListener('keydown', onFirstGesture, { capture: true, passive: true });
+  window.addEventListener('touchstart', onFirstGesture, { capture: true, passive: true });
+  void tryUnlockIntroAudio();
+
+  landingAudioPill.addEventListener('click', () => {
+    void tryUnlockIntroAudio();
+  });
 
   startMissionBtn.addEventListener('click', () => {
     void sound.unlock();
@@ -453,6 +505,30 @@ function bootstrap(): void {
     assessment.resetProgress();
     syncLandingProgressState();
   });
+
+  if (import.meta.env.DEV) {
+    const params = new URLSearchParams(window.location.search);
+    const jump = params.get('jump');
+    const secParam = Number(params.get('challengeSec') ?? '');
+    const challengeSec = Number.isFinite(secParam) && secParam > 0 ? secParam : undefined;
+    if (
+      jump === 'boss' ||
+      jump === 'boss-lab' ||
+      jump === 'challenge' ||
+      jump === 'stageclear'
+    ) {
+      landingScreen.dataset.hidden = 'true';
+      const lac = new LacView();
+      mountLevel(lac);
+      lac.devJump(jump, challengeSec);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.shiftKey && e.key.toLowerCase() === 'b' && activeLevel instanceof LacView) {
+        activeLevel.devJump('boss');
+      }
+    });
+  }
 }
 
 bootstrap();
