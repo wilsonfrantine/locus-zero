@@ -1,14 +1,26 @@
 import type {
   LevelDiagnostic,
   LevelScoreBreakdown,
+  LevelShareRecord,
   LevelTelemetry,
+  LevelVictoryReport,
+  LiveScoreState,
+  MedalTier,
   MoleculeId,
   PersistedAssessmentState,
+  RecordedErrorEntry,
   StorageAdapter,
   StudentInfo,
 } from './types';
+import {
+  buildLevelSharePayload,
+  buildShareFilename,
+  buildShareSummaryText,
+} from './IntegrityHash';
 
 export const ASSESSMENT_STORAGE_KEY = 'locus-zero:progress:v1';
+export const EXPLORATION_SHIELD_MAX = 2;
+export const LEVEL_LIVES_MAX = 3;
 export const DEFAULT_LEVEL_ORDER: readonly string[] = [
   'level1-lac',
   'level2-chromatin',
@@ -21,6 +33,11 @@ export interface ActionRecordResult {
   consecutiveErrors: number;
   shouldHighlightManual: boolean;
   hintMoleculeId?: MoleculeId;
+  shieldAbsorbed: boolean;
+  lifeLost: boolean;
+  livesRemaining: number;
+  shieldRemaining: number;
+  gameOver: boolean;
 }
 
 class MemoryStorageAdapter implements StorageAdapter {
@@ -46,6 +63,7 @@ function createInitialState(levelOrder: readonly string[], now: number): Persist
     currentLevelId: null,
     unlockedLevelIds: [firstLevel],
     levels: {},
+    bestResults: {},
     openedManualEntries: {},
     discoveredMolecules: {},
     updatedAt: now,
@@ -54,6 +72,113 @@ function createInitialState(levelOrder: readonly string[], now: number): Persist
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function sanitizeErrorEntries(raw: unknown, fallbackNow: number): RecordedErrorEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((entry): entry is Record<string, unknown> => isRecord(entry))
+    .map((entry) => ({
+      source: entry.source === 'final-test' ? 'final-test' : 'stage',
+      eventCode: typeof entry.eventCode === 'string' ? entry.eventCode : 'INVALID_ACTION',
+      title: typeof entry.title === 'string' ? entry.title : 'Ação experimental incorreta',
+      detail: typeof entry.detail === 'string' ? entry.detail : '',
+      shieldAbsorbed: Boolean(entry.shieldAbsorbed),
+      pointsLost:
+        typeof entry.pointsLost === 'number' && Number.isFinite(entry.pointsLost)
+          ? Math.max(0, Math.floor(entry.pointsLost))
+          : 0,
+      lifeLost: Boolean(entry.lifeLost),
+      timestamp:
+        typeof entry.timestamp === 'number' && Number.isFinite(entry.timestamp)
+          ? entry.timestamp
+          : fallbackNow,
+    }));
+}
+
+function sanitizeVictoryReport(
+  levelId: string,
+  raw: unknown,
+  fallbackNow: number,
+): LevelVictoryReport | null {
+  if (!isRecord(raw) || !isRecord(raw.breakdown)) return null;
+  const b = raw.breakdown;
+  if (
+    typeof b.total !== 'number' ||
+    typeof b.crisisResolution !== 'number' ||
+    typeof b.experimentalPrecision !== 'number' ||
+    typeof b.manualAutonomy !== 'number' ||
+    typeof b.mutationChallenge !== 'number'
+  ) {
+    return null;
+  }
+
+  const medal: MedalTier =
+    raw.medal === 'gold' || raw.medal === 'silver' || raw.medal === 'bronze'
+      ? raw.medal
+      : b.total >= 90
+        ? 'gold'
+        : b.total >= 75
+          ? 'silver'
+          : 'bronze';
+  const medalLabel =
+    typeof raw.medalLabel === 'string'
+      ? raw.medalLabel
+      : medal === 'gold'
+        ? 'Medalha de Ouro'
+        : medal === 'silver'
+          ? 'Medalha de Prata'
+          : 'Medalha de Bronze';
+
+  return {
+    levelId: typeof raw.levelId === 'string' ? raw.levelId : levelId,
+    breakdown: {
+      levelId: typeof b.levelId === 'string' ? b.levelId : levelId,
+      crisisResolution: Math.max(0, Math.floor(b.crisisResolution)),
+      experimentalPrecision: Math.max(0, Math.floor(b.experimentalPrecision)),
+      manualAutonomy: Math.max(0, Math.floor(b.manualAutonomy)),
+      mutationChallenge: Math.max(0, Math.floor(b.mutationChallenge)),
+      total: Math.max(0, Math.floor(b.total)),
+      completed: Boolean(b.completed ?? true),
+    },
+    medal,
+    medalLabel,
+    diagnosticPhrase: typeof raw.diagnosticPhrase === 'string' ? raw.diagnosticPhrase : '',
+    attempts: typeof raw.attempts === 'number' && raw.attempts >= 1 ? Math.floor(raw.attempts) : 1,
+    elapsedMs: typeof raw.elapsedMs === 'number' && raw.elapsedMs >= 0 ? Math.floor(raw.elapsedMs) : 0,
+    validActions:
+      typeof raw.validActions === 'number' && raw.validActions >= 0 ? Math.floor(raw.validActions) : 0,
+    invalidActions:
+      typeof raw.invalidActions === 'number' && raw.invalidActions >= 0 ? Math.floor(raw.invalidActions) : 0,
+    manualOpens:
+      typeof raw.manualOpens === 'number' && raw.manualOpens >= 0 ? Math.floor(raw.manualOpens) : 0,
+    mutationAttempts:
+      typeof raw.mutationAttempts === 'number' && raw.mutationAttempts >= 0
+        ? Math.floor(raw.mutationAttempts)
+        : 0,
+    livesRemaining:
+      typeof raw.livesRemaining === 'number' && raw.livesRemaining >= 0
+        ? Math.floor(raw.livesRemaining)
+        : LEVEL_LIVES_MAX,
+    shieldRemaining:
+      typeof raw.shieldRemaining === 'number' && raw.shieldRemaining >= 0
+        ? Math.floor(raw.shieldRemaining)
+        : EXPLORATION_SHIELD_MAX,
+    errors: sanitizeErrorEntries(raw.errors, fallbackNow),
+  };
+}
+
+function isBetterVictoryReport(
+  candidate: LevelVictoryReport,
+  existing: LevelVictoryReport,
+): boolean {
+  if (candidate.breakdown.total !== existing.breakdown.total) {
+    return candidate.breakdown.total > existing.breakdown.total;
+  }
+  if (candidate.invalidActions !== existing.invalidActions) {
+    return candidate.invalidActions < existing.invalidActions;
+  }
+  return candidate.elapsedMs < existing.elapsedMs;
 }
 
 function sanitizeTelemetry(levelId: string, raw: unknown, fallbackNow: number): LevelTelemetry | null {
@@ -66,6 +191,8 @@ function sanitizeTelemetry(levelId: string, raw: unknown, fallbackNow: number): 
     ? raw.endTime
     : undefined;
 
+  const errorLog = sanitizeErrorEntries(raw.errorLog, fallbackNow);
+
   return {
     levelId: typeof raw.levelId === 'string' ? raw.levelId : levelId,
     startTime,
@@ -74,6 +201,8 @@ function sanitizeTelemetry(levelId: string, raw: unknown, fallbackNow: number): 
     invalidActions: typeof raw.invalidActions === 'number' && raw.invalidActions >= 0 ? Math.floor(raw.invalidActions) : 0,
     manualOpens: typeof raw.manualOpens === 'number' && raw.manualOpens >= 0 ? Math.floor(raw.manualOpens) : 0,
     mutationAttempts: typeof raw.mutationAttempts === 'number' && raw.mutationAttempts >= 0 ? Math.floor(raw.mutationAttempts) : 0,
+    attempts: typeof raw.attempts === 'number' && raw.attempts >= 1 ? Math.floor(raw.attempts) : 1,
+    errorLog,
     completed: Boolean(raw.completed),
   };
 }
@@ -141,8 +270,32 @@ export class AssessmentEngine {
         invalidActions: 0,
         manualOpens: 0,
         mutationAttempts: 0,
+        attempts: 1,
+        errorLog: [],
         completed: false,
       };
+    } else {
+      const existing = this.state.levels[levelId];
+      if (!existing.attempts || existing.attempts < 1) {
+        existing.attempts = 1;
+      }
+      if (!existing.errorLog) {
+        existing.errorLog = [];
+      }
+      if (
+        !existing.completed &&
+        existing.invalidActions >= EXPLORATION_SHIELD_MAX + LEVEL_LIVES_MAX
+      ) {
+        existing.attempts += 1;
+        existing.startTime = now;
+        existing.endTime = undefined;
+        existing.validActions = 0;
+        existing.invalidActions = 0;
+        existing.manualOpens = 0;
+        existing.mutationAttempts = 0;
+        existing.errorLog = [];
+        this.state.openedManualEntries[levelId] = {};
+      }
     }
 
     if (!this.state.openedManualEntries[levelId]) {
@@ -153,6 +306,29 @@ export class AssessmentEngine {
       this.state.discoveredMolecules[levelId] = [];
     }
 
+    this.persist();
+    return { ...this.state.levels[levelId] };
+  }
+
+  startNewAttempt(levelId: string): LevelTelemetry {
+    const now = this.nowProvider();
+    const existing = this.ensureLevelTelemetry(levelId);
+    const nextAttempts = (existing.attempts ?? 1) + 1;
+
+    this.state.levels[levelId] = {
+      levelId,
+      startTime: now,
+      endTime: undefined,
+      validActions: 0,
+      invalidActions: 0,
+      manualOpens: 0,
+      mutationAttempts: 0,
+      attempts: nextAttempts,
+      errorLog: [],
+      completed: false,
+    };
+    this.state.openedManualEntries[levelId] = {};
+    this.consecutiveErrorsByLevel.set(levelId, 0);
     this.persist();
     return { ...this.state.levels[levelId] };
   }
@@ -169,6 +345,7 @@ export class AssessmentEngine {
     levelId: string,
     valid: boolean,
     hintMoleculeId?: MoleculeId,
+    errorInfo?: { eventCode: string; title: string; detail: string },
   ): ActionRecordResult {
     const telemetry = this.ensureLevelTelemetry(levelId);
 
@@ -176,14 +353,43 @@ export class AssessmentEngine {
       telemetry.validActions += 1;
       this.consecutiveErrorsByLevel.set(levelId, 0);
       this.persist();
+      const shieldRemaining = Math.max(0, EXPLORATION_SHIELD_MAX - telemetry.invalidActions);
+      const penalized = Math.max(0, telemetry.invalidActions - EXPLORATION_SHIELD_MAX);
+      const livesRemaining = Math.max(0, LEVEL_LIVES_MAX - penalized);
       return {
         telemetry: { ...telemetry },
         consecutiveErrors: 0,
         shouldHighlightManual: false,
+        shieldAbsorbed: false,
+        lifeLost: false,
+        livesRemaining,
+        shieldRemaining,
+        gameOver: !telemetry.completed && livesRemaining === 0,
       };
     }
 
     telemetry.invalidActions += 1;
+    const errors = telemetry.invalidActions;
+    const shieldAbsorbed = errors <= EXPLORATION_SHIELD_MAX;
+    const lifeLost =
+      errors > EXPLORATION_SHIELD_MAX && errors <= EXPLORATION_SHIELD_MAX + LEVEL_LIVES_MAX;
+    const shieldRemaining = Math.max(0, EXPLORATION_SHIELD_MAX - errors);
+    const penalized = Math.max(0, errors - EXPLORATION_SHIELD_MAX);
+    const livesRemaining = Math.max(0, LEVEL_LIVES_MAX - penalized);
+    const gameOver = !telemetry.completed && livesRemaining === 0;
+
+    const entry: RecordedErrorEntry = {
+      source: 'stage',
+      eventCode: errorInfo?.eventCode ?? 'INVALID_ACTION',
+      title: errorInfo?.title ?? 'Ação experimental incorreta',
+      detail: errorInfo?.detail ?? 'Observe o encaixe molecular e o estado atual do operon.',
+      shieldAbsorbed,
+      pointsLost: shieldAbsorbed ? 0 : 2,
+      lifeLost,
+      timestamp: this.nowProvider(),
+    };
+    telemetry.errorLog = [...(telemetry.errorLog ?? []), entry];
+
     const nextErrors = (this.consecutiveErrorsByLevel.get(levelId) ?? 0) + 1;
     this.consecutiveErrorsByLevel.set(levelId, nextErrors);
     this.persist();
@@ -193,6 +399,11 @@ export class AssessmentEngine {
       consecutiveErrors: nextErrors,
       shouldHighlightManual: nextErrors >= 2,
       hintMoleculeId,
+      shieldAbsorbed,
+      lifeLost,
+      livesRemaining,
+      shieldRemaining,
+      gameOver,
     };
   }
 
@@ -210,13 +421,30 @@ export class AssessmentEngine {
     return { ...telemetry };
   }
 
-  recordMutationAttempt(levelId: string, passed: boolean): {
+  recordMutationAttempt(
+    levelId: string,
+    passed: boolean,
+    errorInfo?: { eventCode: string; title: string; detail: string },
+  ): {
     telemetry: LevelTelemetry;
     nextLevelId: string | null;
   } {
     const telemetry = this.ensureLevelTelemetry(levelId);
     if (!telemetry.completed) {
       telemetry.mutationAttempts += 1;
+      if (!passed && errorInfo) {
+        const entry: RecordedErrorEntry = {
+          source: 'final-test',
+          eventCode: errorInfo.eventCode,
+          title: errorInfo.title,
+          detail: errorInfo.detail,
+          shieldAbsorbed: false,
+          pointsLost: 0,
+          lifeLost: false,
+          timestamp: this.nowProvider(),
+        };
+        telemetry.errorLog = [...(telemetry.errorLog ?? []), entry];
+      }
     }
 
     let nextLevelId: string | null = null;
@@ -226,6 +454,14 @@ export class AssessmentEngine {
         telemetry.endTime = this.nowProvider();
       }
       nextLevelId = this.unlockNextLevel(levelId);
+
+      const currentReport = this.buildLevelVictoryReport(levelId);
+      const bestMap = this.state.bestResults ?? {};
+      const existingBest = bestMap[levelId];
+      if (!existingBest || isBetterVictoryReport(currentReport, existingBest)) {
+        bestMap[levelId] = structuredClone(currentReport);
+        this.state.bestResults = bestMap;
+      }
     }
 
     this.persist();
@@ -235,12 +471,71 @@ export class AssessmentEngine {
     };
   }
 
+  getStudentName(): string {
+    return this.state.student?.fullName?.trim() ?? '';
+  }
+
+  setStudentName(fullName: string): void {
+    this.setStudentInfo({
+      fullName,
+      registrationId: this.state.student?.registrationId,
+    });
+  }
+
   setStudentInfo(student: StudentInfo): void {
+    const cleanReg = student.registrationId?.trim();
     this.state.student = {
       fullName: student.fullName.trim(),
-      registrationId: student.registrationId.trim(),
+      ...(cleanReg ? { registrationId: cleanReg } : {}),
     };
     this.persist();
+  }
+
+  getBestLevelVictoryReport(levelId: string): LevelVictoryReport | null {
+    const stored = this.state.bestResults?.[levelId];
+    if (stored) {
+      return structuredClone(stored);
+    }
+
+    const telemetry = this.state.levels[levelId];
+    if (!telemetry?.completed) {
+      return null;
+    }
+
+    const report = this.buildLevelVictoryReport(levelId);
+    this.state.bestResults = {
+      ...(this.state.bestResults ?? {}),
+      [levelId]: structuredClone(report),
+    };
+    this.persist();
+    return report;
+  }
+
+  buildLevelShareRecord(
+    levelId: string,
+    levelTitle: string,
+    studentNameOverride?: string,
+  ): LevelShareRecord | null {
+    const report = this.getBestLevelVictoryReport(levelId);
+    const studentName = (studentNameOverride ?? this.getStudentName()).trim();
+    if (!report || !studentName) {
+      return null;
+    }
+
+    const issuedAtIso = new Date(this.nowProvider()).toISOString();
+    const payload = buildLevelSharePayload({
+      report,
+      levelTitle,
+      studentName,
+      issuedAtIso,
+    });
+
+    return {
+      report,
+      payload,
+      shareText: buildShareSummaryText(payload),
+      suggestedFilename: buildShareFilename(payload),
+    };
   }
 
   resetProgress(): PersistedAssessmentState {
@@ -256,7 +551,7 @@ export class AssessmentEngine {
    * - Resolução da Crise Celular: 50 pts
    * - Precisão Experimental: 20 pts, -2 por erro após os 2 primeiros, mín 4 pts
    * - Autonomia / Uso do Manual: 10 pts, 1ª abertura por ficha livre, -2 a partir de 4 repetidas, mín 4 pts
-   * - Trava de Saída: 1ª = 20 pts, 2ª = 12 pts, 3ª+ = 6 pts
+   * - Teste Final: 1ª = 20 pts, 2ª = 12 pts, 3ª+ = 6 pts
    */
   calculateLevelScore(levelId: string): LevelScoreBreakdown {
     const telemetry = this.state.levels[levelId];
@@ -273,8 +568,133 @@ export class AssessmentEngine {
     }
 
     const crisisResolution = 50;
+    const { experimentalPrecision, manualAutonomy, bossBonus } = this.computePillars(
+      levelId,
+      telemetry,
+    );
 
-    const penalizedErrors = Math.max(0, telemetry.invalidActions - 2);
+    return {
+      levelId,
+      crisisResolution,
+      experimentalPrecision,
+      manualAutonomy,
+      mutationChallenge: bossBonus,
+      total: crisisResolution + experimentalPrecision + manualAutonomy + bossBonus,
+      completed: true,
+    };
+  }
+
+  getLiveScore(levelId: string, crisisPoints: number): LiveScoreState {
+    const clampedCrisis = Math.max(0, Math.min(50, Math.round(crisisPoints)));
+    const telemetry = this.state.levels[levelId];
+    if (!telemetry) {
+      return {
+        score: clampedCrisis + 30,
+        maxBaseScore: 80,
+        shieldRemaining: EXPLORATION_SHIELD_MAX,
+        shieldMax: EXPLORATION_SHIELD_MAX,
+        livesRemaining: LEVEL_LIVES_MAX,
+        livesMax: LEVEL_LIVES_MAX,
+        attempts: 1,
+        errorsInRun: 0,
+        gameOver: false,
+        crisisPoints: clampedCrisis,
+        experimentalPrecision: 20,
+        manualAutonomy: 10,
+        bossBonus: 0,
+      };
+    }
+
+    const errorsInRun = telemetry.invalidActions;
+    const shieldRemaining = Math.max(0, EXPLORATION_SHIELD_MAX - errorsInRun);
+    const penalizedErrors = Math.max(0, errorsInRun - EXPLORATION_SHIELD_MAX);
+    const livesRemaining = Math.max(0, LEVEL_LIVES_MAX - penalizedErrors);
+    const { experimentalPrecision, manualAutonomy, bossBonus } = this.computePillars(
+      levelId,
+      telemetry,
+    );
+    const effectiveCrisis = telemetry.completed ? 50 : clampedCrisis;
+    const attempts = telemetry.attempts ?? 1;
+
+    return {
+      score: effectiveCrisis + experimentalPrecision + manualAutonomy + bossBonus,
+      maxBaseScore: 80,
+      shieldRemaining,
+      shieldMax: EXPLORATION_SHIELD_MAX,
+      livesRemaining,
+      livesMax: LEVEL_LIVES_MAX,
+      attempts,
+      errorsInRun,
+      gameOver: !telemetry.completed && livesRemaining === 0,
+      crisisPoints: effectiveCrisis,
+      experimentalPrecision,
+      manualAutonomy,
+      bossBonus,
+    };
+  }
+
+  buildLevelVictoryReport(levelId: string): LevelVictoryReport {
+    const telemetry = this.state.levels[levelId];
+    const breakdown = this.calculateLevelScore(levelId);
+    const attempts = telemetry?.attempts ?? 1;
+    const errors = telemetry?.invalidActions ?? 0;
+    const shieldRemaining = Math.max(0, EXPLORATION_SHIELD_MAX - errors);
+    const livesRemaining = Math.max(0, LEVEL_LIVES_MAX - Math.max(0, errors - EXPLORATION_SHIELD_MAX));
+    const elapsedMs = telemetry
+      ? Math.max(0, (telemetry.endTime ?? this.nowProvider()) - telemetry.startTime)
+      : 0;
+
+    let medal: MedalTier = 'bronze';
+    let medalLabel = 'Medalha de Bronze';
+    if (breakdown.total >= 90) {
+      medal = 'gold';
+      medalLabel = 'Medalha de Ouro';
+    } else if (breakdown.total >= 75) {
+      medal = 'silver';
+      medalLabel = 'Medalha de Prata';
+    }
+
+    let diagnosticPhrase =
+      'Excelente leitura da lógica dupla do Operon lac — você equilibrou síntese enzimática, economia de ATP e diagnóstico genético.';
+    if (breakdown.total >= 95 && attempts === 1) {
+      diagnosticPhrase =
+        'Domínio exemplar do Operon lac: controle negativo, ativação por CAP-cAMP e diagnóstico da mutação lacI⁻ resolvidos com precisão de bancada.';
+    } else if (breakdown.mutationChallenge < 20) {
+      diagnosticPhrase =
+        'Você estabilizou a célula com firmeza; vale revisar como a adição do plasmídeo com LacI funcional restaura o freio do operon quando o repressor está defeituoso.';
+    } else if (breakdown.experimentalPrecision < 18) {
+      diagnosticPhrase =
+        'Homeostase alcançada! Na próxima rodada, observe a conformação das proteínas e o papel de cada sítio regulatório antes de soltá-las para elevar sua Precisão Experimental.';
+    } else if (breakdown.manualAutonomy < 10) {
+      diagnosticPhrase =
+        'Boa condução do ciclo do operon; consolidar a função de cada regulador reduzirá reconsultas repetidas ao Lab Notes.';
+    } else if (attempts > 1) {
+      diagnosticPhrase = `Persistência premiada na ${attempts}ª tentativa! Você dominou o equilíbrio dinâmico entre ativação por lactose e repressão por glicose.`;
+    }
+
+    return {
+      levelId,
+      breakdown,
+      medal,
+      medalLabel,
+      diagnosticPhrase,
+      attempts,
+      elapsedMs,
+      validActions: telemetry?.validActions ?? 0,
+      invalidActions: errors,
+      manualOpens: telemetry?.manualOpens ?? 0,
+      mutationAttempts: telemetry?.mutationAttempts ?? 0,
+      livesRemaining,
+      shieldRemaining,
+      errors: [...(telemetry?.errorLog ?? [])],
+    };
+  }
+
+  private computePillars(
+    levelId: string,
+    telemetry: LevelTelemetry,
+  ): { experimentalPrecision: number; manualAutonomy: number; bossBonus: number } {
+    const penalizedErrors = Math.max(0, telemetry.invalidActions - EXPLORATION_SHIELD_MAX);
     const experimentalPrecision = Math.max(4, 20 - penalizedErrors * 2);
 
     const entryCounts = this.state.openedManualEntries[levelId] ?? {};
@@ -283,22 +703,18 @@ export class AssessmentEngine {
     const manualPenalty = repeatedOpens >= 4 ? (repeatedOpens - 3) * 2 : 0;
     const manualAutonomy = Math.max(4, 10 - manualPenalty);
 
-    let mutationChallenge = 6;
-    if (telemetry.mutationAttempts <= 1) {
-      mutationChallenge = 20;
-    } else if (telemetry.mutationAttempts === 2) {
-      mutationChallenge = 12;
+    let bossBonus = 0;
+    if (telemetry.completed) {
+      if (telemetry.mutationAttempts <= 1) {
+        bossBonus = 20;
+      } else if (telemetry.mutationAttempts === 2) {
+        bossBonus = 12;
+      } else {
+        bossBonus = 6;
+      }
     }
 
-    return {
-      levelId,
-      crisisResolution,
-      experimentalPrecision,
-      manualAutonomy,
-      mutationChallenge,
-      total: crisisResolution + experimentalPrecision + manualAutonomy + mutationChallenge,
-      completed: true,
-    };
+    return { experimentalPrecision, manualAutonomy, bossBonus };
   }
 
   calculateFinalGrade(): number {
@@ -405,6 +821,16 @@ export class AssessmentEngine {
         }
       }
 
+      const bestResults: Record<string, LevelVictoryReport> = {};
+      if (isRecord(parsed.bestResults)) {
+        for (const [id, entry] of Object.entries(parsed.bestResults)) {
+          const cleanReport = sanitizeVictoryReport(id, entry, now);
+          if (cleanReport) {
+            bestResults[id] = cleanReport;
+          }
+        }
+      }
+
       const unlocked = Array.isArray(parsed.unlockedLevelIds)
         ? parsed.unlockedLevelIds.filter((id): id is string => typeof id === 'string')
         : [...fallback.unlockedLevelIds];
@@ -436,14 +862,14 @@ export class AssessmentEngine {
       }
 
       let student: StudentInfo | undefined;
-      if (
-        isRecord(parsed.student) &&
-        typeof parsed.student.fullName === 'string' &&
-        typeof parsed.student.registrationId === 'string'
-      ) {
+      if (isRecord(parsed.student) && typeof parsed.student.fullName === 'string') {
+        const cleanReg =
+          typeof parsed.student.registrationId === 'string'
+            ? parsed.student.registrationId.trim()
+            : '';
         student = {
           fullName: parsed.student.fullName,
-          registrationId: parsed.student.registrationId,
+          ...(cleanReg ? { registrationId: cleanReg } : {}),
         };
       }
 
@@ -452,6 +878,7 @@ export class AssessmentEngine {
         currentLevelId: typeof parsed.currentLevelId === 'string' ? parsed.currentLevelId : null,
         unlockedLevelIds: unlocked,
         levels,
+        bestResults,
         openedManualEntries,
         discoveredMolecules,
         student,

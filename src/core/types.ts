@@ -44,6 +44,17 @@ export interface ActionFeedback {
   hintMoleculeId?: MoleculeId; // Destaca ficha no Manual se houver erro repetido
 }
 
+export interface RecordedErrorEntry {
+  source: 'stage' | 'final-test';
+  eventCode: string;
+  title: string;
+  detail: string;
+  shieldAbsorbed: boolean;
+  pointsLost: number;
+  lifeLost: boolean;
+  timestamp: number;
+}
+
 export interface LevelTelemetry {
   levelId: string;
   startTime: number;
@@ -51,8 +62,45 @@ export interface LevelTelemetry {
   validActions: number;
   invalidActions: number;     // Tentativas de força bruta ou erro conceitual
   manualOpens: number;        // Consultas ao Manual de Bancada
-  mutationAttempts: number;   // Tentativas na Trava de Saída (1 = acertou de primeira)
+  mutationAttempts: number;   // Tentativas no Teste Final (1 = acertou de primeira)
+  attempts?: number;          // Tentativa atual da fase (padrão 1)
+  errorLog?: RecordedErrorEntry[];
   completed: boolean;
+}
+
+export type MedalTier = 'gold' | 'silver' | 'bronze';
+
+export interface LiveScoreState {
+  score: number;
+  maxBaseScore: number;
+  shieldRemaining: number;
+  shieldMax: number;
+  livesRemaining: number;
+  livesMax: number;
+  attempts: number;
+  errorsInRun: number;
+  gameOver: boolean;
+  crisisPoints: number;
+  experimentalPrecision: number;
+  manualAutonomy: number;
+  bossBonus: number;
+}
+
+export interface LevelVictoryReport {
+  levelId: string;
+  breakdown: LevelScoreBreakdown;
+  medal: MedalTier;
+  medalLabel: string;
+  diagnosticPhrase: string;
+  attempts: number;
+  elapsedMs: number;
+  validActions: number;
+  invalidActions: number;
+  manualOpens: number;
+  mutationAttempts: number;
+  livesRemaining: number;
+  shieldRemaining: number;
+  errors: RecordedErrorEntry[];
 }
 
 export interface StorageAdapter {
@@ -81,7 +129,44 @@ export interface LevelDiagnostic {
 
 export interface StudentInfo {
   fullName: string;
-  registrationId: string;
+  registrationId?: string;
+}
+
+export interface LevelSharePayload {
+  schema: 'innercell-level-result/v1';
+  app: 'InnerCell';
+  levelId: string;
+  levelCode: string;
+  levelTitle: string;
+  studentName: string;
+  issuedAt: string;
+  score: {
+    total: number;
+    crisis: number;
+    precision: number;
+    autonomy: number;
+    bossBonus: number;
+    medal: MedalTier;
+  };
+  metrics: {
+    attempts: number;
+    elapsedSec: number;
+    validActions: number;
+    invalidActions: number;
+    manualOpens: number;
+    mutationAttempts: number;
+    livesRemaining: number;
+  };
+  errorCodes: string[];
+  verificationCode: string;
+  hash: string;
+}
+
+export interface LevelShareRecord {
+  report: LevelVictoryReport;
+  payload: LevelSharePayload;
+  shareText: string;
+  suggestedFilename: string;
 }
 
 export interface PersistedAssessmentState {
@@ -89,6 +174,7 @@ export interface PersistedAssessmentState {
   currentLevelId: string | null;
   unlockedLevelIds: string[];
   levels: Record<string, LevelTelemetry>;
+  bestResults?: Record<string, LevelVictoryReport>;
   openedManualEntries: Record<string, Record<string, number>>;
   discoveredMolecules: Record<string, MoleculeId[]>;
   student?: StudentInfo;
@@ -110,6 +196,7 @@ export interface HudStatusState {
   glucoseLevel?: number; // 0..100
   phase?: 'glucose-intro' | 'crisis' | 'surge' | 'challenge' | 'stabilized' | 'autonomous';
   challengeProgress?: ChallengeProgressHud;
+  liveScore?: LiveScoreState;
 }
 
 export interface DropZoneConfig {
@@ -120,11 +207,13 @@ export interface DropZoneConfig {
   hitRadius: number;
   hitPadding?: number;
   accepts?: (moleculeId: MoleculeId) => boolean;
+  isCompatible?: (moleculeId: MoleculeId) => boolean;
 }
 
 export interface DraggableConfig {
   moleculeId: MoleculeId;
   element: HTMLElement | SVGElement;
+  pairedElement?: SVGElement;
   source: 'pool' | 'stage';
   discovered: boolean;
   label?: string;
@@ -148,6 +237,19 @@ export interface NotebookNote {
   description: string;
 }
 
+export interface LabObjectiveStep {
+  id: string;
+  label: string;
+  done: boolean;
+}
+
+export interface LabObjectiveState {
+  phaseLabel: string;
+  title: string;
+  summary: string;
+  steps: LabObjectiveStep[];
+}
+
 export interface AppEventMap {
   'hud:update': HudStatusState;
   'pool:updated': {
@@ -167,9 +269,10 @@ export interface AppEventMap {
   'pool:inspect': { moleculeId: MoleculeId };
   'notebook:note': NotebookNote;
   'notebook:count': { count: number };
+  'labnotes:objective': LabObjectiveState;
   'interaction:scan': { moleculeId: MoleculeId };
   'interaction:discover': { moleculeId: MoleculeId };
-  'interaction:drop-hover': { moleculeId: MoleculeId; zoneId: ZoneId | null };
+  'interaction:drop-hover': { moleculeId: MoleculeId; zoneId: ZoneId | null; compatible?: boolean };
   'interaction:selection-changed': { moleculeId: MoleculeId | null };
   'interaction:apply': {
     moleculeId: MoleculeId;
@@ -184,6 +287,10 @@ export interface AppEventMap {
   'audio:countdown': { kind: 'tick' | 'go'; step?: number };
   'audio:stage-clear': { stage: number };
   'audio:boss-alert': { bossId: string };
+  'audio:spawn-ping': { moleculeId: MoleculeId };
+  'audio:shield-absorb': { remaining: number };
+  'audio:life-lost': { remaining: number };
+  'audio:game-over': { levelId: string; attempts: number };
   'assessment:updated': { state: PersistedAssessmentState };
   'level:completed': { levelId: string; nextLevelId: string | null };
 }

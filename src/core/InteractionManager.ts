@@ -248,8 +248,8 @@ export class InteractionManager {
         y: Math.max(0, Math.min(STAGE_HEIGHT, svgPt.y - session.grabOffset.y)),
       };
 
-      this.updateGhostPosition(session, targetPt);
-      this.updateDropHover(session, svgPt, clientPt, targetPt);
+      const hoveredZone = this.updateDropHover(session, svgPt, clientPt, targetPt);
+      this.updateGhostPosition(session, targetPt, hoveredZone);
     };
 
     const onPointerUp = (event: Event): void => {
@@ -351,6 +351,7 @@ export class InteractionManager {
       el.removeEventListener('click', onClick);
       delete el.dataset.dropHover;
       delete el.dataset.targetReady;
+      delete el.dataset.dropFit;
     };
 
     this.dropZones.set(config.id, { config, cleanup });
@@ -394,6 +395,10 @@ export class InteractionManager {
     session.dragging = true;
     session.config.element.classList.add('is-dragging');
     session.config.element.dataset.dragging = 'true';
+    if (session.config.pairedElement) {
+      session.config.pairedElement.classList.add('is-dragging');
+      session.config.pairedElement.dataset.dragging = 'true';
+    }
     if (this.svgRoot) {
       this.svgRoot.dataset.dragging = 'true';
     }
@@ -412,8 +417,15 @@ export class InteractionManager {
         !entry.config.accepts || entry.config.accepts(session.config.moleculeId);
       if (ready) {
         entry.config.element.dataset.targetReady = 'true';
+        entry.config.element.dataset.dropFit = this.isZoneCompatible(
+          entry.config,
+          session.config.moleculeId,
+        )
+          ? 'compatible'
+          : 'testable';
       } else {
         delete entry.config.element.dataset.targetReady;
+        delete entry.config.element.dataset.dropFit;
       }
     }
 
@@ -435,6 +447,10 @@ export class InteractionManager {
 
     session.config.element.classList.remove('is-dragging');
     delete session.config.element.dataset.dragging;
+    if (session.config.pairedElement) {
+      session.config.pairedElement.classList.remove('is-dragging');
+      delete session.config.pairedElement.dataset.dragging;
+    }
     session.ghostEl?.remove();
 
     if (this.svgRoot) {
@@ -456,6 +472,14 @@ export class InteractionManager {
     group.setAttribute('class', 'drag-ghost');
     group.setAttribute('pointer-events', 'none');
 
+    const inner = document.createElementNS(SVG_NS, 'g');
+    inner.setAttribute('class', 'drag-ghost__inner');
+
+    const snapRing = document.createElementNS(SVG_NS, 'circle');
+    snapRing.setAttribute('class', 'drag-ghost__snap-ring');
+    snapRing.setAttribute('r', '34');
+    inner.appendChild(snapRing);
+
     const visual =
       config.element instanceof SVGElement
         ? config.element.querySelector('.mol-visual')
@@ -468,16 +492,13 @@ export class InteractionManager {
         'is-snapping',
         'is-bumping',
         'is-recoiling',
+        'is-spawning',
         'rnap-glide-basal',
         'rnap-glide-high',
       );
       clone.querySelectorAll('.drop-zone-hitarea').forEach((hit) => hit.remove());
-
-      const scaler = document.createElementNS(SVG_NS, 'g');
-      scaler.setAttribute('transform', 'scale(1.08)');
-      scaler.style.filter = 'drop-shadow(0 8px 16px rgba(2, 6, 23, 0.55))';
-      scaler.appendChild(clone);
-      group.appendChild(scaler);
+      inner.appendChild(clone);
+      group.appendChild(inner);
       return group;
     }
 
@@ -497,13 +518,50 @@ export class InteractionManager {
     label.setAttribute('font-weight', '700');
     label.textContent = config.label ?? config.moleculeId;
 
-    group.append(circle, label);
+    inner.append(circle, label);
+    group.appendChild(inner);
     return group;
   }
 
-  private updateGhostPosition(session: ActiveDragSession, point: SvgPoint): void {
+  private updateGhostPosition(
+    session: ActiveDragSession,
+    targetPt: SvgPoint,
+    hoveredZone: DropZoneConfig | null,
+  ): void {
     if (!session.ghostEl) return;
-    session.ghostEl.setAttribute('transform', `translate(${point.x.toFixed(1)}, ${point.y.toFixed(1)})`);
+
+    let drawPt = targetPt;
+    if (hoveredZone && !(hoveredZone.element instanceof HTMLElement)) {
+      const compatible = this.isZoneCompatible(hoveredZone, session.config.moleculeId);
+      const dist = Math.hypot(targetPt.x - hoveredZone.x, targetPt.y - hoveredZone.y);
+      const radius = Math.max(1, hoveredZone.hitRadius);
+
+      if (compatible) {
+        const t =
+          dist <= radius * 0.65
+            ? 0.9
+            : 0.5 + 0.4 * Math.max(0, 1 - (dist - radius * 0.65) / (radius * 0.35));
+        drawPt = {
+          x: targetPt.x + (hoveredZone.x - targetPt.x) * t,
+          y: targetPt.y + (hoveredZone.y - targetPt.y) * t,
+        };
+        session.ghostEl.dataset.snapped = 'compatible';
+      } else {
+        const t = 0.2;
+        drawPt = {
+          x: targetPt.x + (hoveredZone.x - targetPt.x) * t,
+          y: targetPt.y + (hoveredZone.y - targetPt.y) * t,
+        };
+        session.ghostEl.dataset.snapped = 'testable';
+      }
+    } else {
+      delete session.ghostEl.dataset.snapped;
+    }
+
+    session.ghostEl.setAttribute(
+      'transform',
+      `translate(${drawPt.x.toFixed(1)}, ${drawPt.y.toFixed(1)})`,
+    );
   }
 
   private updateDropHover(
@@ -511,7 +569,7 @@ export class InteractionManager {
     svgPoint: SvgPoint,
     clientPoint: SvgPoint,
     ghostPoint?: SvgPoint,
-  ): void {
+  ): DropZoneConfig | null {
     const match = this.findMatchingDropZone(
       svgPoint,
       session.config.moleculeId,
@@ -521,12 +579,15 @@ export class InteractionManager {
     );
     const nextZoneId = match?.id ?? null;
 
-    if (session.hoveredZoneId === nextZoneId) return;
+    if (session.hoveredZoneId === nextZoneId) {
+      return match;
+    }
     session.hoveredZoneId = nextZoneId;
 
     this.bus.emit('interaction:drop-hover', {
       moleculeId: session.config.moleculeId,
       zoneId: nextZoneId,
+      compatible: match ? this.isZoneCompatible(match, session.config.moleculeId) : undefined,
     });
 
     for (const entry of this.dropZones.values()) {
@@ -536,6 +597,8 @@ export class InteractionManager {
         delete entry.config.element.dataset.dropHover;
       }
     }
+
+    return match;
   }
 
   private findMatchingDropZone(
@@ -616,12 +679,20 @@ export class InteractionManager {
       const ready =
         this.selectedMoleculeId !== null &&
         (!config.accepts || config.accepts(this.selectedMoleculeId));
-      if (ready) {
+      if (ready && this.selectedMoleculeId !== null) {
         config.element.dataset.targetReady = 'true';
+        config.element.dataset.dropFit = this.isZoneCompatible(config, this.selectedMoleculeId)
+          ? 'compatible'
+          : 'testable';
       } else {
         delete config.element.dataset.targetReady;
+        delete config.element.dataset.dropFit;
       }
     }
+  }
+
+  private isZoneCompatible(config: DropZoneConfig, moleculeId: MoleculeId): boolean {
+    return !config.isCompatible || config.isCompatible(moleculeId);
   }
 
   private ensureGhostLayer(): void {

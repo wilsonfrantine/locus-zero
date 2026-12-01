@@ -3,6 +3,7 @@ import type {
   ActionFeedback,
   BiologicalNudge,
   InvestigativeClue,
+  LevelVictoryReport,
   MoleculeId,
   MoleculeSpec,
 } from '../../core/types';
@@ -22,19 +23,25 @@ import {
   LAC_BRIEFING,
   LAC_CHALLENGE_BRIEFING,
   LAC_CONCEPT_BANNERS,
+  LAC_ERROR_TITLES,
   LAC_EXIT_MUTATION,
   LAC_INITIAL_NOTE,
   LAC_LEVEL_ID,
   LAC_REACTION_CALLOUTS,
   LAC_STAGE_CONTEXT_INFO,
+  type ConceptBannerTone,
   type StageContextInfo,
 } from './lacData';
+import {
+  copyResultSummaryText,
+  shareOrDownloadResult,
+} from '../../ui/ResultCardExporter';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const CENTER_CONCEPT_BANNERS = new Set(['DIAUXIC_INTRO', 'DIAUXIC_SHIFT']);
+const CENTER_CONCEPT_BANNERS = new Set(['DIAUXIC_SHIFT']);
 
 /**
- * Palco SVG BioRender Vivo + Card de Scan + Trava de Saída do Nível 1 (Operon lac).
+ * Palco SVG BioRender Vivo + Card de Scan + Teste Final do Nível 1 (Operon lac).
  */
 export class LacView implements ILevel {
   readonly metadata: LevelMetadata = {
@@ -61,19 +68,29 @@ export class LacView implements ILevel {
   private lactoseDiffusionEl!: SVGGElement;
   private glucoseDiffusionEl!: SVGGElement;
   private laciEl!: SVGGElement;
+  private laciBackEl!: SVGGElement;
   private laciPathEl!: SVGPathElement;
+  private laciRearGhostPathEl!: SVGPathElement;
   private laciLigandEl!: SVGGElement;
   private capEl!: SVGGElement;
   private campEl!: SVGGElement;
   private capCampEl!: SVGGElement;
+  private capCampBackEl!: SVGGElement;
   private allolactoseEl!: SVGGElement;
   private rnapEl!: SVGGElement;
   private sigmaEl!: SVGGElement;
   private rnapSigmaEl!: SVGGElement;
+  private rnapSigmaBackEl!: SVGGElement;
   private pdeEl!: SVGGElement;
   private eiiaEl!: SVGGElement;
   private extracellularLactoseEl!: SVGGElement;
   private extracellularGlucoseEl!: SVGGElement;
+  private lumenLactoseWashEl!: SVGPathElement;
+  private lumenGlucoseWashEl!: SVGPathElement;
+  private extLactoseParticles: SVGGElement[] = [];
+  private extGlucoseParticles: SVGGElement[] = [];
+  private cytoLactoseParticles: SVGGElement[] = [];
+  private cytoGlucoseParticles: SVGGElement[] = [];
   private mrnaGroupEl!: SVGGElement;
   private mrnaPathEl!: SVGPathElement;
 
@@ -81,6 +98,7 @@ export class LacView implements ILevel {
   private zonePromoterEl!: SVGGElement;
   private zoneOperatorEl!: SVGGElement;
   private dnaGroupEl!: SVGGElement;
+  private proteinBackLayerEl!: SVGGElement;
   private capRnapBridgeEl!: SVGGElement;
   private stageRootEl!: SVGGElement;
   private nudgeGuideLayerEl!: SVGGElement;
@@ -94,6 +112,7 @@ export class LacView implements ILevel {
   private challengeBriefingBackdropEl!: HTMLElement;
   private focusPopupBackdropEl!: HTMLElement;
   private focusPopupCardEl!: HTMLElement;
+  private conceptBannerBackdropEl!: HTMLElement;
   private conceptBannerEl!: HTMLElement;
   private controlNegChipEl!: HTMLElement;
   private controlPosChipEl!: HTMLElement;
@@ -112,12 +131,17 @@ export class LacView implements ILevel {
   private challengeHudTimeEl!: HTMLElement;
   private challengeHudFillEl!: HTMLElement;
   private challengeHudSubEl!: HTMLElement;
-  private autonomousBtnEl!: HTMLButtonElement;
-  private exitLockBtnEl!: HTMLButtonElement;
+  private viewResultBtnEl!: HTMLButtonElement;
+  private nextPhaseBtnEl!: HTMLButtonElement;
   private bossBackdropEl!: HTMLElement;
   private mutationBackdropEl!: HTMLElement;
   private mutationFeedbackEl!: HTMLElement;
   private mutationFooterEl!: HTMLElement;
+  private gameOverBackdropEl!: HTMLElement;
+  private victoryBackdropEl!: HTMLElement;
+  private shareBackdropEl!: HTMLElement;
+  private modalScrollCleanups = new WeakMap<HTMLElement, () => void>();
+  private activeScrollCleanupList: Array<() => void> = [];
   private bossEngine = new LacBossEngine();
   private bossLabPreviewEl!: HTMLElement;
   private bossSvgEl!: SVGSVGElement;
@@ -131,6 +155,7 @@ export class LacView implements ILevel {
   private bossPlasmidGridEl!: HTMLElement;
   private bossLabCleanups: Array<() => void> = [];
   private mutationRetryTimer: number | null = null;
+  private gameOverModalTimer: number | null = null;
   private tickIntervalId: number | null = null;
   private lastStructuralKey = '';
   private lastAudioMood: 'normal' | 'surge' | 'stabilized' = 'normal';
@@ -165,7 +190,21 @@ export class LacView implements ILevel {
   private prevCapCampBound = false;
   private prevRnapBound = false;
   private prevEiiaBound = false;
+  private prevPdeAvailable = false;
+  private prevEiiaAvailable = false;
+  private prevCrisisMilestones = {
+    repressorReleased: false,
+    capCampBound: false,
+    highTranscription: false,
+    firstCycleCompleted: false,
+    challengeCompleted: false,
+  };
+  private prevManualAutonomy = 10;
+  private prevExtLactosePresent: boolean | null = null;
+  private prevExtGlucosePresent: boolean | null = null;
+  private lastMediumCalloutAt = 0;
   private readonly nodeAnimations = new Map<SVGGElement, Animation>();
+  private readonly pairedBackNodes = new Map<SVGGElement, SVGGElement>();
   private readonly travelTimers = new Set<number>();
 
   mount(context: LevelContext): void {
@@ -180,7 +219,13 @@ export class LacView implements ILevel {
     this.bindEvents();
     this.configurePoolCrafting();
 
-    this.renderState(this.engine.getState());
+    const initialState = this.engine.getState();
+    this.prevCrisisMilestones = { ...initialState.crisisMilestones };
+    this.prevManualAutonomy = context.assessment
+      .getLiveScore(LAC_LEVEL_ID, this.engine.getCrisisProgressPoints(initialState))
+      .manualAutonomy;
+
+    this.renderState(initialState);
     this.syncPoolAndManual();
     context.bus.emit('notebook:note', { ...LAC_INITIAL_NOTE });
     this.nudgePointerResetHandler = () => {
@@ -206,6 +251,14 @@ export class LacView implements ILevel {
     this.clearTravelTimers();
     this.clearCountdownTimers();
     this.clearReactionCallouts();
+    this.clearFloatingTokens();
+    for (const cleanup of this.activeScrollCleanupList) {
+      cleanup();
+    }
+    this.activeScrollCleanupList = [];
+    this.prevExtLactosePresent = null;
+    this.prevExtGlucosePresent = null;
+    this.lastMediumCalloutAt = 0;
     this.cancelAllNodeAnimations();
     this.hasRenderedOnce = false;
     this.isBumpingRnap = false;
@@ -240,6 +293,20 @@ export class LacView implements ILevel {
       window.clearTimeout(this.mutationRetryTimer);
       this.mutationRetryTimer = null;
     }
+    if (this.gameOverModalTimer !== null) {
+      window.clearTimeout(this.gameOverModalTimer);
+      this.gameOverModalTimer = null;
+    }
+    this.prevPdeAvailable = false;
+    this.prevEiiaAvailable = false;
+    this.prevCrisisMilestones = {
+      repressorReleased: false,
+      capCampBound: false,
+      highTranscription: false,
+      firstCycleCompleted: false,
+      challengeCompleted: false,
+    };
+    this.prevManualAutonomy = 10;
 
     for (const cleanup of this.interactionCleanups) {
       cleanup();
@@ -254,6 +321,7 @@ export class LacView implements ILevel {
 
     this.context?.pool.setCraftingZoneResolver(null);
     this.context?.interaction.clearRegistry();
+    this.pairedBackNodes.clear();
     this.context?.bus.emit('audio:mood', { mood: 'normal' });
     this.atmosphereEl?.remove();
     this.overlayLayer?.remove();
@@ -270,6 +338,14 @@ export class LacView implements ILevel {
     this.clearTravelTimers();
     this.clearCountdownTimers();
     this.clearReactionCallouts();
+    this.clearFloatingTokens();
+    for (const cleanup of this.activeScrollCleanupList) {
+      cleanup();
+    }
+    this.activeScrollCleanupList = [];
+    this.prevExtLactosePresent = null;
+    this.prevExtGlucosePresent = null;
+    this.lastMediumCalloutAt = 0;
     this.cancelAllNodeAnimations();
     this.hasRenderedOnce = false;
     this.isBumpingRnap = false;
@@ -278,6 +354,26 @@ export class LacView implements ILevel {
     this.prevCapCampBound = false;
     this.prevRnapBound = false;
     this.prevEiiaBound = false;
+    this.prevPdeAvailable = false;
+    this.prevEiiaAvailable = false;
+    this.prevCrisisMilestones = {
+      repressorReleased: false,
+      capCampBound: false,
+      highTranscription: false,
+      firstCycleCompleted: false,
+      challengeCompleted: false,
+    };
+    this.prevManualAutonomy = 10;
+    this.prevExtLactosePresent = null;
+    this.prevExtGlucosePresent = null;
+    this.lastMediumCalloutAt = 0;
+    if (this.gameOverModalTimer !== null) {
+      window.clearTimeout(this.gameOverModalTimer);
+      this.gameOverModalTimer = null;
+    }
+    this.closeGameOverModal();
+    this.closeVictoryModal();
+    this.closeShareResultModal();
     this.idleMs = 0;
     this.activeNudgeStepId = null;
     this.activeNudgeLayer = 0;
@@ -309,6 +405,8 @@ export class LacView implements ILevel {
     this.conceptBannerEl.dataset.exiting = 'false';
     this.conceptBannerEl.dataset.visible = 'false';
     this.conceptBannerEl.hidden = true;
+    this.conceptBannerBackdropEl.dataset.visible = 'false';
+    this.conceptBannerBackdropEl.hidden = true;
     this.lastAudioMood = 'normal';
     this.lastNegBound = null;
     this.lastPosBound = null;
@@ -328,6 +426,7 @@ export class LacView implements ILevel {
 
   private buildStageSvg(svg: SVGSVGElement): void {
     svg.replaceChildren();
+    this.pairedBackNodes.clear();
 
     const defs = document.createElementNS(SVG_NS, 'defs');
     defs.innerHTML = `
@@ -341,6 +440,16 @@ export class LacView implements ILevel {
         <stop offset="60%" stop-color="#9f4a5b" stop-opacity="0.08" />
         <stop offset="100%" stop-color="#582433" stop-opacity="0" />
       </radialGradient>
+      <radialGradient id="lac-lumen-lactose-wash" cx="32%" cy="0%" r="72%">
+        <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.52" />
+        <stop offset="55%" stop-color="#f59e0b" stop-opacity="0.22" />
+        <stop offset="100%" stop-color="#fbbf24" stop-opacity="0" />
+      </radialGradient>
+      <radialGradient id="lac-lumen-glucose-wash" cx="68%" cy="0%" r="72%">
+        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.5" />
+        <stop offset="55%" stop-color="#0ea5e9" stop-opacity="0.2" />
+        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
+      </radialGradient>
       <linearGradient id="lac-cytoplasm-grad" x1="0%" y1="0%" x2="0%" y2="100%">
         <stop offset="0%" stop-color="#0b1322" stop-opacity="0.54" />
         <stop offset="55%" stop-color="#0f172a" stop-opacity="0.34" />
@@ -352,9 +461,9 @@ export class LacView implements ILevel {
         <stop offset="100%" stop-color="#020617" stop-opacity="0.24" />
       </radialGradient>
       <linearGradient id="lac-membrane-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
-        <stop offset="50%" stop-color="#0284c7" stop-opacity="0.16" />
-        <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.28" />
+        <stop offset="0%" stop-color="#fef08a" stop-opacity="0.22" />
+        <stop offset="50%" stop-color="#eab308" stop-opacity="0.10" />
+        <stop offset="100%" stop-color="#fef08a" stop-opacity="0.22" />
       </linearGradient>
       <linearGradient id="lac-dna-grad" x1="0%" y1="0%" x2="100%" y2="0%">
         <stop offset="0%" stop-color="#0ea5e9" />
@@ -402,12 +511,14 @@ export class LacView implements ILevel {
       <!-- Compartimento extracelular (acima da membrana, tom rosado de mucosa/luz intestinal) -->
       <path d="M -1200 -900 L 2400 -900 L 2400 352 Q 600 -188 -1200 352 Z" fill="url(#lac-extracellular-grad)" />
       <path d="M -1200 -900 L 2400 -900 L 2400 352 Q 600 -188 -1200 352 Z" fill="url(#lac-lumen-glow)" />
+      <path class="lumen-wash lumen-wash--lactose" d="M -1200 -900 L 2400 -900 L 2400 352 Q 600 -188 -1200 352 Z" fill="url(#lac-lumen-lactose-wash)" opacity="0" />
+      <path class="lumen-wash lumen-wash--glucose" d="M -1200 -900 L 2400 -900 L 2400 352 Q 600 -188 -1200 352 Z" fill="url(#lac-lumen-glucose-wash)" opacity="0" />
 
-      <!-- Parede e pregas da mucosa intestinal (vilosidades sutis estáticas ao fundo) -->
+      <!-- Parede e pregas da mucosa intestinal (estendidas até y=-900 para evitar corte horizontal no retrato) -->
       <g class="intestinal-mucosa-wall" aria-hidden="true">
-        <path d="M -1200 -240 L 2400 -240 L 2400 -38 Q 2220 -88 2040 -42 Q 1860 6 1680 -46 Q 1500 -94 1320 -44 Q 1140 4 960 -46 Q 780 -96 600 -44 Q 420 8 240 -46 Q 60 -98 -120 -44 Q -300 6 -480 -46 Q -660 -94 -840 -44 Q -1020 4 -1200 -46 Z"
+        <path d="M -1200 -900 L 2400 -900 L 2400 -38 Q 2220 -88 2040 -42 Q 1860 6 1680 -46 Q 1500 -94 1320 -44 Q 1140 4 960 -46 Q 780 -96 600 -44 Q 420 8 240 -46 Q 60 -98 -120 -44 Q -300 6 -480 -46 Q -660 -94 -840 -44 Q -1020 4 -1200 -46 Z"
               fill="#be586b" fill-opacity="0.22" />
-        <path d="M -1200 -240 L 2400 -240 L 2400 -68 Q 2260 -114 2100 -72 Q 1940 -30 1780 -76 Q 1620 -122 1460 -74 Q 1300 -26 1140 -76 Q 980 -124 820 -74 Q 660 -24 500 -76 Q 340 -126 180 -74 Q 20 -24 -140 -76 Q -300 -124 -460 -74 Q -620 -26 -780 -76 Q -940 -124 -1200 -72 Z"
+        <path d="M -1200 -900 L 2400 -900 L 2400 -68 Q 2260 -114 2100 -72 Q 1940 -30 1780 -76 Q 1620 -122 1460 -74 Q 1300 -26 1140 -76 Q 980 -124 820 -74 Q 660 -24 500 -76 Q 340 -126 180 -74 Q 20 -24 -140 -76 Q -300 -124 -460 -74 Q -620 -26 -780 -76 Q -940 -124 -1200 -72 Z"
               fill="#e17c8d" fill-opacity="0.16" />
         <path d="M -1200 -46 Q -1020 4 -840 -44 Q -660 -94 -480 -46 Q -300 6 -120 -44 Q 60 -98 240 -46 Q 420 8 600 -44 Q 780 -96 960 -46 Q 1140 4 1320 -44 Q 1500 -94 1680 -46 Q 1860 6 2040 -42 Q 2220 -88 2400 -38"
               fill="none" stroke="#fda4af" stroke-opacity="0.18" stroke-width="1.6" />
@@ -470,79 +581,34 @@ export class LacView implements ILevel {
 
       <!-- Moléculas de lactose externas difundindo lentamente da direita para a esquerda -->
       <g class="extracellular-lactose" aria-hidden="true">
-        <g transform="translate(130, 32)">
-          <g class="diffuse-rtl" style="--diffuse-duration: 14s; --diffuse-delay: -2s">
-            <polygon points="0,-9 10,0 0,9 -10,0" fill="var(--small-molecule)" fill-opacity="0.82" stroke="#fef3c7" stroke-width="1.2" />
-            <polygon points="14,-6 21,0 14,6 7,0" fill="var(--small-molecule)" fill-opacity="0.68" stroke="#fef3c7" stroke-width="1" />
-          </g>
-        </g>
-        <g transform="translate(340, 24)">
-          <g class="diffuse-rtl" style="--diffuse-duration: 16s; --diffuse-delay: -7s">
-            <polygon points="0,-8 9,0 0,8 -9,0" fill="var(--small-molecule)" fill-opacity="0.78" stroke="#fef3c7" stroke-width="1.2" />
-            <polygon points="13,-6 19,0 13,6 7,0" fill="var(--small-molecule)" fill-opacity="0.65" stroke="#fef3c7" stroke-width="1" />
-          </g>
-        </g>
-        <g transform="translate(560, 18)">
-          <g class="diffuse-rtl" style="--diffuse-duration: 13s; --diffuse-delay: -4s">
-            <polygon points="0,-9 10,0 0,9 -10,0" fill="var(--small-molecule)" fill-opacity="0.85" stroke="#fef3c7" stroke-width="1.2" />
-            <polygon points="14,-6 21,0 14,6 7,0" fill="var(--small-molecule)" fill-opacity="0.7" stroke="#fef3c7" stroke-width="1" />
-          </g>
-        </g>
-        <g transform="translate(790, 26)">
-          <g class="diffuse-rtl" style="--diffuse-duration: 15s; --diffuse-delay: -10s">
-            <polygon points="0,-8 9,0 0,8 -9,0" fill="var(--small-molecule)" fill-opacity="0.8" stroke="#fef3c7" stroke-width="1.2" />
-            <polygon points="13,-6 19,0 13,6 7,0" fill="var(--small-molecule)" fill-opacity="0.66" stroke="#fef3c7" stroke-width="1" />
-          </g>
-        </g>
-        <g transform="translate(1030, 38)">
-          <g class="diffuse-rtl" style="--diffuse-duration: 14.5s; --diffuse-delay: -5.5s">
-            <polygon points="0,-9 10,0 0,9 -10,0" fill="var(--small-molecule)" fill-opacity="0.82" stroke="#fef3c7" stroke-width="1.2" />
-            <polygon points="14,-6 21,0 14,6 7,0" fill="var(--small-molecule)" fill-opacity="0.68" stroke="#fef3c7" stroke-width="1" />
-          </g>
-        </g>
+        ${this.createExtracellularLactoseSwarmMarkup()}
       </g>
 
       <!-- Moléculas de glicose externas difundindo na fase inicial (Transição Diáuxica) -->
       <g class="extracellular-glucose" aria-hidden="true">
-        <g transform="translate(150, 26)">
-          <g class="diffuse-ltr" style="--diffuse-duration: 12s; --diffuse-delay: -1s">
-            <polygon points="0,-9 8,-4.5 8,4.5 0,9 -8,4.5 -8,-4.5" fill="var(--dna-backbone)" fill-opacity="0.85" stroke="#e0f2fe" stroke-width="1.2" />
-          </g>
-        </g>
-        <g transform="translate(390, 22)">
-          <g class="diffuse-ltr" style="--diffuse-duration: 14s; --diffuse-delay: -5s">
-            <polygon points="0,-8 7,-4 7,4 0,8 -7,4 -7,-4" fill="var(--dna-backbone)" fill-opacity="0.8" stroke="#e0f2fe" stroke-width="1.2" />
-          </g>
-        </g>
-        <g transform="translate(610, 18)">
-          <g class="diffuse-ltr" style="--diffuse-duration: 11.5s; --diffuse-delay: -3.5s">
-            <polygon points="0,-9 8,-4.5 8,4.5 0,9 -8,4.5 -8,-4.5" fill="var(--dna-backbone)" fill-opacity="0.88" stroke="#e0f2fe" stroke-width="1.2" />
-          </g>
-        </g>
-        <g transform="translate(835, 24)">
-          <g class="diffuse-ltr" style="--diffuse-duration: 13.5s; --diffuse-delay: -8s">
-            <polygon points="0,-8 7,-4 7,4 0,8 -7,4 -7,-4" fill="var(--dna-backbone)" fill-opacity="0.82" stroke="#e0f2fe" stroke-width="1.2" />
-          </g>
-        </g>
-        <g transform="translate(1045, 32)">
-          <g class="diffuse-ltr" style="--diffuse-duration: 13s; --diffuse-delay: -6s">
-            <polygon points="0,-9 8,-4.5 8,4.5 0,9 -8,4.5 -8,-4.5" fill="var(--dna-backbone)" fill-opacity="0.84" stroke="#e0f2fe" stroke-width="1.2" />
-          </g>
-        </g>
+        ${this.createExtracellularGlucoseSwarmMarkup()}
       </g>
 
-      <!-- Bicamada lipídica em arco convexo (de fora a fora na tela) -->
+      <!-- Bicamada lipídica em arco convexo (amarelo pastel lipídico) -->
       <path d="M -1200 352 Q 600 -188 2400 352 L 2400 380 Q 600 -160 -1200 380 Z"
             fill="url(#lac-membrane-grad)" />
       <path d="M -1200 352 Q 600 -188 2400 352"
-            fill="none" stroke="var(--dna-backbone)" stroke-opacity="0.45" stroke-width="1.8" />
+            fill="none" stroke="#fde68a" stroke-opacity="0.46" stroke-width="1.8" />
       <path d="M -1200 380 Q 600 -160 2400 380"
-            fill="none" stroke="var(--dna-backbone)" stroke-opacity="0.38" stroke-width="1.8" />
+            fill="none" stroke="#fde68a" stroke-opacity="0.36" stroke-width="1.8" />
     `;
 
     membraneGroup.appendChild(this.createPhospholipidBilayer());
+    this.lumenLactoseWashEl = membraneGroup.querySelector('.lumen-wash--lactose') as SVGPathElement;
+    this.lumenGlucoseWashEl = membraneGroup.querySelector('.lumen-wash--glucose') as SVGPathElement;
     this.extracellularLactoseEl = membraneGroup.querySelector('.extracellular-lactose') as SVGGElement;
     this.extracellularGlucoseEl = membraneGroup.querySelector('.extracellular-glucose') as SVGGElement;
+    this.extLactoseParticles = Array.from(
+      this.extracellularLactoseEl.querySelectorAll<SVGGElement>('[data-tier]'),
+    );
+    this.extGlucoseParticles = Array.from(
+      this.extracellularGlucoseEl.querySelectorAll<SVGGElement>('[data-tier]'),
+    );
 
     this.lactoseGateEl = this.createChannelNode({
       id: 'channel-lactose',
@@ -580,35 +646,42 @@ export class LacView implements ILevel {
     // Difusão citoplasmática de Lactose (direita -> esquerda) e Glicose (esquerda -> direita)
     this.lactoseDiffusionEl = this.createCytoplasmDiffusionGroup('rtl');
     this.glucoseDiffusionEl = this.createCytoplasmDiffusionGroup('ltr');
+    this.cytoLactoseParticles = Array.from(
+      this.lactoseDiffusionEl.querySelectorAll<SVGGElement>('[data-tier]'),
+    );
+    this.cytoGlucoseParticles = Array.from(
+      this.glucoseDiffusionEl.querySelectorAll<SVGGElement>('[data-tier]'),
+    );
     membraneGroup.append(this.lactoseDiffusionEl, this.glucoseDiffusionEl);
 
-    // 2. Cromossomo Circular Bacteriano em Perspectiva (fundo) + Dupla Hélice Principal
+    // 2. Cromossomo Circular Bacteriano em Perspectiva (fundo) + Camada Z intermediária (pernas traseiras atrás do DNA) + Dupla Hélice Principal
     const dnaGroup = document.createElementNS(SVG_NS, 'g');
     dnaGroup.setAttribute('class', 'lac-dna-strand');
     dnaGroup.dataset.capBent = 'false';
     this.dnaGroupEl = dnaGroup;
     dnaGroup.appendChild(this.createCircularChromosomeBackdrop());
 
+    this.proteinBackLayerEl = document.createElementNS(SVG_NS, 'g');
+    this.proteinBackLayerEl.setAttribute('class', 'protein-back-layer');
+    this.proteinBackLayerEl.setAttribute('pointer-events', 'none');
+    dnaGroup.appendChild(this.proteinBackLayerEl);
+
     const capBendGroup = document.createElementNS(SVG_NS, 'g');
     capBendGroup.setAttribute('class', 'dna-cap-bend-group');
     capBendGroup.innerHTML = `
-      <!-- Fita complementar a montante (x=48..378, dobra quando CAP-cAMP encaixa) -->
-      <path d="M 48 480
-               C 72 480, 86 442, 114 442
-               C 142 442, 156 484, 184 484
-               C 200 484, 206 486, 215 486
-               L 275 486
-               C 292 486, 304 442, 326 442
-               C 348 442, 358 488, 378 488"
+      <!-- Fita complementar contínua a montante (x=46..350, dobra quando CAP-cAMP abraça o DNA) -->
+      <path d="M 46 482
+               C 72 482, 96 446, 122 446
+               C 148 446, 172 482, 198 482
+               C 224 482, 248 446, 274 446
+               C 300 446, 324 482, 350 482"
             stroke="url(#lac-dna-complement-grad)" stroke-width="5" stroke-linecap="round" fill="none" />
-      <!-- Fita principal a montante (x=48..378) -->
-      <path d="M 48 446
-               C 72 446, 86 484, 114 484
-               C 142 484, 156 444, 184 444
-               C 200 444, 206 445, 215 445
-               M 275 445
-               C 292 445, 304 484, 326 484
-               C 348 484, 358 445, 378 445"
+      <!-- Fita principal contínua a montante (x=46..350) -->
+      <path d="M 46 446
+               C 72 446, 96 482, 122 482
+               C 148 482, 172 446, 198 446
+               C 224 446, 248 482, 274 482
+               C 300 482, 324 446, 350 446"
             stroke="url(#lac-dna-grad)" stroke-width="6.5" stroke-linecap="round" fill="none" />
     `;
     capBendGroup.appendChild(this.createForegroundBasePairRungs('upstream'));
@@ -617,52 +690,51 @@ export class LacView implements ILevel {
 
     const dnaForeground = document.createElementNS(SVG_NS, 'g');
     dnaForeground.innerHTML = `
-      <!-- Fita complementar a jusante (x=378..1172) -->
-      <path d="M 378 488
-               L 452 488
-               C 472 488, 482 442, 502 442
-               C 520 442, 526 488, 542 488
-               L 598 488
-               C 616 488, 624 444, 642 444
-               C 652 444, 658 492, 665 492
+      <!-- Fita complementar contínua a jusante (x=350..1172, sem recortes rígidos) -->
+      <path d="M 350 482
+               C 374 482, 398 446, 422.5 446
+               C 447 446, 471 482, 495 482
+               C 519 482, 543 446, 567.5 446
+               C 592 446, 616 482, 640 482
+               C 648 482, 652 492, 658 492
                H 1118
                C 1134 492, 1146 446, 1172 446"
             stroke="url(#lac-dna-complement-grad)" stroke-width="5" stroke-linecap="round" fill="none" />
 
-      <!-- Fita principal a jusante (x=452..1172) -->
-      <path d="M 452 445
-               C 472 445, 482 484, 502 484
-               C 520 484, 526 445, 542 445
-               M 598 445
-               C 616 445, 624 484, 642 484
-               C 652 484, 658 428, 665 428
+      <!-- Fita principal contínua a jusante (x=350..1172) -->
+      <path d="M 350 446
+               C 374 446, 398 482, 422.5 482
+               C 447 482, 471 446, 495 446
+               C 519 446, 543 482, 567.5 482
+               C 592 482, 616 446, 640 446
+               C 648 446, 652 428, 658 428
                H 1118
                C 1134 428, 1146 480, 1172 480"
             stroke="url(#lac-dna-grad)" stroke-width="6.5" stroke-linecap="round" fill="none" />
 
-      <!-- Pontes de hidrogênio contínuas (opacas) atrás dos genes estruturais -->
+      <!-- Pontes de hidrogênio contínuas atrás dos genes estruturais -->
       <g class="genes-basepair-backdrop" stroke="var(--dna-backbone)" stroke-opacity="0.14" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-        ${Array.from({ length: 32 }, (_, i) => {
-          const x = 674 + i * 14;
+        ${Array.from({ length: 33 }, (_, i) => {
+          const x = 650 + i * 14;
           return `<line x1="${x}" y1="432" x2="${x}" y2="488" />`;
         }).join('')}
       </g>
 
-      <!-- Cassetes dos genes estruturais lacZ, lacY, lacA (abertura da dupla hélice) -->
+      <!-- Cassetes dos genes estruturais lacZ, lacY, lacA (lacZ inicia na extremidade 5' sob sobreposição do Operador) -->
       <g class="genes-structural">
         <g class="gene-cassette" data-gene="gene-lacz" role="button" tabindex="0" aria-label="Gene lacZ">
-          <rect x="665" y="428" width="145" height="64" rx="12" fill="rgba(56, 189, 248, 0.13)" stroke="var(--dna-backbone)" stroke-width="2" />
-          <text x="737" y="465" text-anchor="middle" fill="var(--text-primary)" font-family="var(--font-mono)" font-size="18" font-weight="700">lacZ</text>
+          <rect x="640" y="428" width="152" height="64" rx="12" fill="rgba(56, 189, 248, 0.13)" stroke="var(--dna-backbone)" stroke-width="2" />
+          <text x="716" y="465" text-anchor="middle" fill="var(--text-primary)" font-family="var(--font-mono)" font-size="18" font-weight="700">lacZ</text>
         </g>
 
         <g class="gene-cassette" data-gene="gene-lacy" role="button" tabindex="0" aria-label="Gene lacY">
-          <rect x="824" y="428" width="145" height="64" rx="12" fill="rgba(56, 189, 248, 0.13)" stroke="var(--dna-backbone)" stroke-width="2" />
-          <text x="896" y="465" text-anchor="middle" fill="var(--text-primary)" font-family="var(--font-mono)" font-size="18" font-weight="700">lacY</text>
+          <rect x="804" y="428" width="152" height="64" rx="12" fill="rgba(56, 189, 248, 0.13)" stroke="var(--dna-backbone)" stroke-width="2" />
+          <text x="880" y="465" text-anchor="middle" fill="var(--text-primary)" font-family="var(--font-mono)" font-size="18" font-weight="700">lacY</text>
         </g>
 
         <g class="gene-cassette" data-gene="gene-laca" role="button" tabindex="0" aria-label="Gene lacA">
-          <rect x="983" y="428" width="135" height="64" rx="12" fill="rgba(56, 189, 248, 0.13)" stroke="var(--dna-backbone)" stroke-width="2" />
-          <text x="1050" y="465" text-anchor="middle" fill="var(--text-primary)" font-family="var(--font-mono)" font-size="18" font-weight="700">lacA</text>
+          <rect x="968" y="428" width="150" height="64" rx="12" fill="rgba(56, 189, 248, 0.13)" stroke="var(--dna-backbone)" stroke-width="2" />
+          <text x="1043" y="465" text-anchor="middle" fill="var(--text-primary)" font-family="var(--font-mono)" font-size="18" font-weight="700">lacA</text>
         </g>
       </g>
     `;
@@ -683,38 +755,47 @@ export class LacView implements ILevel {
       });
     }
 
-    // Zonas de encaixe com geometria chave-fechadura e áreas de colisão generosas
+    // Marcação dos sítios regulatórios por linhas na porção inferior do DNA (evidenciando sobreposição P/O)
     this.zoneCapEl = this.createDnaZone({
       id: 'zone-cap',
-      cx: 245,
-      cy: 445,
-      hitRadius: 60,
-      notchPath: 'M 215 445 A 30 30 0 0 0 275 445',
+      cx: 246,
+      cy: 464,
+      x1: 198,
+      x2: 294,
+      lineY: 498,
+      hitRadius: 64,
       stroke: 'var(--activator-color)',
       label: 'Sítio CAP',
-      labelY: 522,
+      labelX: 246,
+      labelY: 516,
     });
 
     this.zonePromoterEl = this.createDnaZone({
       id: 'zone-promoter',
-      cx: 415,
-      cy: 445,
-      hitRadius: 62,
-      notchPath: 'M 378 445 V 474 H 452 V 445',
+      cx: 424,
+      cy: 464,
+      x1: 356,
+      x2: 520,
+      lineY: 498,
+      hitRadius: 72,
       stroke: 'var(--dna-promoter)',
       label: 'Promotor (P)',
-      labelY: 522,
+      labelX: 424,
+      labelY: 516,
     });
 
     this.zoneOperatorEl = this.createDnaZone({
       id: 'zone-operator',
-      cx: 570,
-      cy: 445,
-      hitRadius: 62,
-      notchPath: 'M 542 445 L 570 477 L 598 445',
+      cx: 562,
+      cy: 464,
+      x1: 484,
+      x2: 656,
+      lineY: 508,
+      hitRadius: 72,
       stroke: 'var(--dna-operator)',
       label: 'Operador (O)',
-      labelY: 522,
+      labelX: 574,
+      labelY: 526,
     });
 
     capBendGroup.appendChild(this.zoneCapEl);
@@ -726,18 +807,18 @@ export class LacView implements ILevel {
     this.capRnapBridgeEl.setAttribute('class', 'cap-rnap-bridge');
     this.capRnapBridgeEl.dataset.active = 'false';
     this.capRnapBridgeEl.innerHTML = `
-      <path d="M 282 412 Q 326 382 372 414" fill="none" stroke="var(--activator-color)" stroke-width="3" stroke-dasharray="5 4" stroke-linecap="round" />
-      <circle cx="326" cy="397" r="4" fill="#6ee7b7" />
+      <path d="M 286 424 Q 334 388 382 424" fill="none" stroke="var(--activator-color)" stroke-width="3" stroke-dasharray="5 4" stroke-linecap="round" />
+      <circle cx="334" cy="404" r="4" fill="#6ee7b7" />
     `;
     dnaGroup.appendChild(this.capRnapBridgeEl);
 
-    // 3. Fita de mRNA policistrônico (animação stroke-dashoffset)
+    // 3. Fita de mRNA policistrônico nascendo exatamente no sítio +1 (x=508)
     this.mrnaGroupEl = document.createElementNS(SVG_NS, 'g');
     this.mrnaGroupEl.setAttribute('class', 'lac-mrna-group');
     this.mrnaPathEl = document.createElementNS(SVG_NS, 'path');
     this.mrnaPathEl.setAttribute(
       'd',
-      'M 432 414 Q 505 386, 585 386 T 735 386 T 885 386 T 1035 386 T 1118 386',
+      'M 508 424 Q 565 390, 645 388 T 810 388 T 965 388 T 1118 388',
     );
     this.mrnaPathEl.setAttribute('fill', 'none');
     this.mrnaPathEl.setAttribute('stroke', 'var(--mrna-strand)');
@@ -758,6 +839,15 @@ export class LacView implements ILevel {
     this.mrnaGroupEl.append(this.mrnaPathEl, mrnaTag, this.ribosomeGroupEl);
 
     // 4. Moléculas no Palco (criadas uma única vez e atualizadas declarativamente)
+    this.laciBackEl = this.createLaciBackNode();
+    this.capCampBackEl = this.createCapCampBackNode();
+    this.rnapSigmaBackEl = this.createRnapSigmaBackNode();
+    this.proteinBackLayerEl.append(
+      this.laciBackEl,
+      this.capCampBackEl,
+      this.rnapSigmaBackEl,
+    );
+
     this.laciEl = this.createLaciNode();
     this.capEl = this.createCapNode();
     this.campEl = this.createCampNode();
@@ -768,6 +858,10 @@ export class LacView implements ILevel {
     this.rnapSigmaEl = this.createRnapSigmaNode();
     this.pdeEl = this.createPdeNode();
     this.eiiaEl = this.createEiiaNode();
+
+    this.pairedBackNodes.set(this.laciEl, this.laciBackEl);
+    this.pairedBackNodes.set(this.capCampEl, this.capCampBackEl);
+    this.pairedBackNodes.set(this.rnapSigmaEl, this.rnapSigmaBackEl);
 
     this.nudgeGuideLayerEl = document.createElementNS(SVG_NS, 'g');
     this.nudgeGuideLayerEl.setAttribute('class', 'nudge-guide-layer');
@@ -1017,12 +1111,12 @@ export class LacView implements ILevel {
       const b2y = (yInner - ny * 12).toFixed(1);
 
       parts.push(
-        `<line x1="${(x - 2.2).toFixed(1)}" y1="${oy}" x2="${t1x}" y2="${t1y}" stroke="#7dd3fc" stroke-opacity="0.34" stroke-width="1.2" />`,
-        `<line x1="${(x + 2.2).toFixed(1)}" y1="${oy}" x2="${t2x}" y2="${t2y}" stroke="#7dd3fc" stroke-opacity="0.34" stroke-width="1.2" />`,
-        `<line x1="${(Number(ix) - 2.2).toFixed(1)}" y1="${iy}" x2="${b1x}" y2="${b1y}" stroke="#7dd3fc" stroke-opacity="0.3" stroke-width="1.2" />`,
-        `<line x1="${(Number(ix) + 2.2).toFixed(1)}" y1="${iy}" x2="${b2x}" y2="${b2y}" stroke="#7dd3fc" stroke-opacity="0.3" stroke-width="1.2" />`,
-        `<circle cx="${ox}" cy="${oy}" r="4.2" fill="#38bdf8" fill-opacity="0.55" stroke="#bae6fd" stroke-opacity="0.45" stroke-width="0.9" />`,
-        `<circle cx="${ix}" cy="${iy}" r="4.2" fill="#38bdf8" fill-opacity="0.48" stroke="#bae6fd" stroke-opacity="0.38" stroke-width="0.9" />`,
+        `<line x1="${(x - 2.2).toFixed(1)}" y1="${oy}" x2="${t1x}" y2="${t1y}" stroke="#f3d98b" stroke-opacity="0.38" stroke-width="1.2" />`,
+        `<line x1="${(x + 2.2).toFixed(1)}" y1="${oy}" x2="${t2x}" y2="${t2y}" stroke="#f3d98b" stroke-opacity="0.38" stroke-width="1.2" />`,
+        `<line x1="${(Number(ix) - 2.2).toFixed(1)}" y1="${iy}" x2="${b1x}" y2="${b1y}" stroke="#f3d98b" stroke-opacity="0.32" stroke-width="1.2" />`,
+        `<line x1="${(Number(ix) + 2.2).toFixed(1)}" y1="${iy}" x2="${b2x}" y2="${b2y}" stroke="#f3d98b" stroke-opacity="0.32" stroke-width="1.2" />`,
+        `<circle cx="${ox}" cy="${oy}" r="4.2" fill="#f5dc8c" fill-opacity="0.62" stroke="#fef3c7" stroke-opacity="0.48" stroke-width="0.9" />`,
+        `<circle cx="${ix}" cy="${iy}" r="4.2" fill="#f5dc8c" fill-opacity="0.54" stroke="#fef3c7" stroke-opacity="0.40" stroke-width="0.9" />`,
       );
     }
 
@@ -1043,31 +1137,55 @@ export class LacView implements ILevel {
             { x: 760, y: 240, dur: '14.5s', delay: '-5s' },
             { x: 540, y: 195, dur: '13.5s', delay: '-8.5s' },
             { x: 340, y: 270, dur: '15.2s', delay: '-3.2s' },
+            { x: 860, y: 310, dur: '13.0s', delay: '-6.8s' },
+            { x: 640, y: 290, dur: '14.0s', delay: '-2.1s' },
+            { x: 430, y: 215, dur: '15.6s', delay: '-9.4s' },
+            { x: 230, y: 325, dur: '13.8s', delay: '-4.7s' },
+            { x: 1030, y: 245, dur: '12.9s', delay: '-7.5s' },
+            { x: 710, y: 165, dur: '14.8s', delay: '-10.2s' },
+            { x: 485, y: 345, dur: '13.3s', delay: '-1.8s' },
+            { x: 295, y: 195, dur: '15.0s', delay: '-11.5s' },
+            { x: 825, y: 365, dur: '14.2s', delay: '-5.9s' },
+            { x: 605, y: 235, dur: '12.7s', delay: '-8.0s' },
           ]
         : [
             { x: 260, y: 185, dur: '12.8s', delay: '-1.5s' },
             { x: 480, y: 255, dur: '14.2s', delay: '-6s' },
             { x: 700, y: 190, dur: '13.4s', delay: '-9s' },
             { x: 900, y: 265, dur: '15s', delay: '-3.5s' },
+            { x: 180, y: 280, dur: '13.2s', delay: '-7.2s' },
+            { x: 390, y: 320, dur: '14.6s', delay: '-2.4s' },
+            { x: 615, y: 285, dur: '12.4s', delay: '-5.1s' },
+            { x: 820, y: 175, dur: '15.4s', delay: '-10.6s' },
+            { x: 985, y: 315, dur: '13.6s', delay: '-4.0s' },
+            { x: 335, y: 225, dur: '14.9s', delay: '-8.3s' },
+            { x: 545, y: 165, dur: '12.9s', delay: '-11.2s' },
+            { x: 765, y: 335, dur: '14.4s', delay: '-1.9s' },
+            { x: 1050, y: 215, dur: '13.9s', delay: '-6.5s' },
+            { x: 145, y: 350, dur: '15.1s', delay: '-9.8s' },
+            { x: 445, y: 375, dur: '12.6s', delay: '-3.1s' },
+            { x: 665, y: 365, dur: '14.0s', delay: '-7.7s' },
+            { x: 880, y: 370, dur: '13.3s', delay: '-12.0s' },
+            { x: 285, y: 355, dur: '14.7s', delay: '-4.4s' },
           ];
 
     const animClass = direction === 'rtl' ? 'diffuse-rtl' : 'diffuse-ltr';
     group.innerHTML = seeds
-      .map((s) => {
+      .map((s, idx) => {
         if (direction === 'rtl') {
           return `
-            <g transform="translate(${s.x}, ${s.y})">
+            <g data-tier="${idx + 1}" transform="translate(${s.x}, ${s.y})">
               <g class="${animClass}" style="--diffuse-duration: ${s.dur}; --diffuse-delay: ${s.delay}">
-                <polygon points="0,-8 9,0 0,8 -9,0" fill="var(--small-molecule)" fill-opacity="0.65" stroke="#fef3c7" stroke-width="1" />
-                <polygon points="12,-5 18,0 12,5 6,0" fill="var(--small-molecule)" fill-opacity="0.5" stroke="#fef3c7" stroke-width="0.9" />
+                <polygon points="0,-9 10,0 0,9 -10,0" fill="var(--small-molecule)" fill-opacity="0.72" stroke="#fef3c7" stroke-width="1.1" />
+                <polygon points="13,-6 20,0 13,6 6,0" fill="var(--small-molecule)" fill-opacity="0.58" stroke="#fef3c7" stroke-width="1" />
               </g>
             </g>
           `;
         }
         return `
-          <g transform="translate(${s.x}, ${s.y})">
+          <g data-tier="${idx + 1}" transform="translate(${s.x}, ${s.y})">
             <g class="${animClass}" style="--diffuse-duration: ${s.dur}; --diffuse-delay: ${s.delay}">
-              <polygon points="0,-8 7,-4 7,4 0,8 -7,4 -7,-4" fill="var(--dna-backbone)" fill-opacity="0.6" stroke="#e0f2fe" stroke-width="1.1" />
+              <polygon points="0,-9.5 8.5,-4.8 8.5,4.8 0,9.5 -8.5,4.8 -8.5,-4.8" fill="var(--dna-backbone)" fill-opacity="0.68" stroke="#e0f2fe" stroke-width="1.2" />
             </g>
           </g>
         `;
@@ -1103,15 +1221,16 @@ export class LacView implements ILevel {
     const pairs: Array<{ comp: [Pt, Pt, Pt, Pt]; main: [Pt, Pt, Pt, Pt] }> =
       region === 'upstream'
         ? [
-            { comp: [[48, 480], [72, 480], [86, 442], [114, 442]], main: [[48, 446], [72, 446], [86, 484], [114, 484]] },
-            { comp: [[114, 442], [142, 442], [156, 484], [184, 484]], main: [[114, 484], [142, 484], [156, 444], [184, 444]] },
-            { comp: [[275, 486], [292, 486], [304, 442], [326, 442]], main: [[275, 445], [292, 445], [304, 484], [326, 484]] },
-            { comp: [[326, 442], [348, 442], [358, 488], [378, 488]], main: [[326, 484], [348, 484], [358, 445], [378, 445]] },
+            { comp: [[46, 482], [72, 482], [96, 446], [122, 446]], main: [[46, 446], [72, 446], [96, 482], [122, 482]] },
+            { comp: [[122, 446], [148, 446], [172, 482], [198, 482]], main: [[122, 482], [148, 482], [172, 446], [198, 446]] },
+            { comp: [[198, 482], [224, 482], [248, 446], [274, 446]], main: [[198, 446], [224, 446], [248, 482], [274, 482]] },
+            { comp: [[274, 446], [300, 446], [324, 482], [350, 482]], main: [[274, 482], [300, 482], [324, 446], [350, 446]] },
           ]
         : [
-            { comp: [[452, 488], [472, 488], [482, 442], [502, 442]], main: [[452, 445], [472, 445], [482, 484], [502, 484]] },
-            { comp: [[502, 442], [520, 442], [526, 488], [542, 488]], main: [[502, 484], [520, 484], [526, 445], [542, 445]] },
-            { comp: [[598, 488], [616, 488], [624, 444], [642, 444]], main: [[598, 445], [616, 445], [624, 484], [642, 484]] },
+            { comp: [[350, 482], [374, 482], [398, 446], [422.5, 446]], main: [[350, 446], [374, 446], [398, 482], [422.5, 482]] },
+            { comp: [[422.5, 446], [447, 446], [471, 482], [495, 482]], main: [[422.5, 482], [447, 482], [471, 446], [495, 446]] },
+            { comp: [[495, 482], [519, 482], [543, 446], [567.5, 446]], main: [[495, 446], [519, 446], [543, 482], [567.5, 482]] },
+            { comp: [[567.5, 446], [592, 446], [616, 482], [640, 482]], main: [[567.5, 482], [592, 482], [616, 446], [640, 446]] },
             { comp: [[1118, 492], [1134, 492], [1146, 446], [1172, 446]], main: [[1118, 428], [1134, 428], [1146, 480], [1172, 480]] },
           ];
 
@@ -1130,11 +1249,90 @@ export class LacView implements ILevel {
     return group;
   }
 
+  private createExtracellularLactoseSwarmMarkup(): string {
+    const spots: Array<{ x: number; y: number; dur: number; delay: number; scale: number }> = [
+      { x: 115, y: 54, dur: 13.5, delay: -2.0, scale: 1.08 },
+      { x: 325, y: 38, dur: 15.0, delay: -6.5, scale: 1.02 },
+      { x: 565, y: 26, dur: 13.2, delay: -4.2, scale: 1.06 },
+      { x: 815, y: 36, dur: 14.2, delay: -8.5, scale: 1.04 },
+      { x: 1055, y: 56, dur: 13.0, delay: -1.4, scale: 1.02 },
+      { x: 225, y: 32, dur: 16.0, delay: -10.5, scale: 0.98 },
+      { x: 465, y: 48, dur: 14.4, delay: -5.2, scale: 0.96 },
+      { x: 690, y: 44, dur: 13.8, delay: -3.6, scale: 1.0 },
+      { x: 940, y: 34, dur: 14.8, delay: -7.8, scale: 1.04 },
+      { x: 155, y: 84, dur: 12.6, delay: -9.1, scale: 0.94 },
+      { x: 395, y: 62, dur: 15.4, delay: -11.0, scale: 0.94 },
+      { x: 620, y: 58, dur: 14.0, delay: -2.8, scale: 0.95 },
+      { x: 760, y: 60, dur: 13.4, delay: -12.4, scale: 0.94 },
+      { x: 1110, y: 82, dur: 14.6, delay: -6.0, scale: 0.92 },
+      { x: 75, y: 94, dur: 15.8, delay: -4.7, scale: 0.9 },
+      { x: 280, y: 66, dur: 12.8, delay: -1.1, scale: 0.92 },
+      { x: 515, y: 22, dur: 14.9, delay: -9.6, scale: 0.94 },
+      { x: 655, y: 22, dur: 13.1, delay: -7.0, scale: 0.96 },
+      { x: 880, y: 64, dur: 15.2, delay: -3.1, scale: 0.92 },
+      { x: 1015, y: 78, dur: 12.9, delay: -10.0, scale: 0.9 },
+      { x: 425, y: 24, dur: 14.3, delay: -8.2, scale: 0.92 },
+      { x: 1140, y: 102, dur: 15.5, delay: -5.6, scale: 0.88 },
+    ];
+
+    return spots
+      .map(
+        (s, idx) => `
+          <g data-tier="${idx + 1}" transform="translate(${s.x}, ${s.y}) scale(${s.scale})">
+            <g class="diffuse-rtl" style="--diffuse-duration: ${s.dur}s; --diffuse-delay: ${s.delay}s">
+              <polygon points="0,-10.5 11.5,0 0,10.5 -11.5,0" fill="var(--small-molecule)" fill-opacity="0.9" stroke="#fef3c7" stroke-width="1.35" />
+              <polygon points="15,-7 23,0 15,7 7,0" fill="var(--small-molecule)" fill-opacity="0.78" stroke="#fef3c7" stroke-width="1.15" />
+            </g>
+          </g>
+        `,
+      )
+      .join('');
+  }
+
+  private createExtracellularGlucoseSwarmMarkup(): string {
+    const spots: Array<{ x: number; y: number; dur: number; delay: number; scale: number }> = [
+      { x: 145, y: 46, dur: 12.2, delay: -1.2, scale: 1.08 },
+      { x: 365, y: 34, dur: 14.0, delay: -5.5, scale: 1.02 },
+      { x: 585, y: 28, dur: 11.8, delay: -3.8, scale: 1.06 },
+      { x: 830, y: 36, dur: 13.4, delay: -7.4, scale: 1.04 },
+      { x: 1035, y: 48, dur: 12.6, delay: -2.6, scale: 1.04 },
+      { x: 255, y: 28, dur: 13.8, delay: -9.2, scale: 0.98 },
+      { x: 485, y: 50, dur: 13.0, delay: -4.8, scale: 0.96 },
+      { x: 710, y: 42, dur: 12.4, delay: -6.2, scale: 1.0 },
+      { x: 930, y: 30, dur: 14.2, delay: -8.8, scale: 1.02 },
+      { x: 100, y: 82, dur: 14.6, delay: -0.8, scale: 0.94 },
+      { x: 415, y: 60, dur: 13.6, delay: -10.4, scale: 0.94 },
+      { x: 645, y: 56, dur: 12.0, delay: -3.0, scale: 0.96 },
+      { x: 775, y: 58, dur: 14.4, delay: -11.2, scale: 0.94 },
+      { x: 1105, y: 78, dur: 13.2, delay: -6.9, scale: 0.92 },
+      { x: 68, y: 102, dur: 15.0, delay: -4.1, scale: 0.9 },
+      { x: 305, y: 64, dur: 11.6, delay: -8.0, scale: 0.92 },
+      { x: 530, y: 20, dur: 13.9, delay: -1.7, scale: 0.94 },
+      { x: 675, y: 20, dur: 12.8, delay: -9.8, scale: 0.96 },
+      { x: 885, y: 64, dur: 14.8, delay: -5.1, scale: 0.92 },
+      { x: 995, y: 82, dur: 12.5, delay: -11.8, scale: 0.9 },
+      { x: 445, y: 24, dur: 13.7, delay: -7.1, scale: 0.92 },
+      { x: 1142, y: 98, dur: 14.5, delay: -2.2, scale: 0.88 },
+    ];
+
+    return spots
+      .map(
+        (s, idx) => `
+          <g data-tier="${idx + 1}" transform="translate(${s.x}, ${s.y}) scale(${s.scale})">
+            <g class="diffuse-ltr" style="--diffuse-duration: ${s.dur}s; --diffuse-delay: ${s.delay}s">
+              <polygon points="0,-10.5 9,-5.2 9,5.2 0,10.5 -9,5.2 -9,-5.2" fill="var(--dna-backbone)" fill-opacity="0.92" stroke="#e0f2fe" stroke-width="1.35" />
+            </g>
+          </g>
+        `,
+      )
+      .join('');
+  }
+
   private createExternalLactoseNode(): SVGGElement {
     const group = document.createElementNS(SVG_NS, 'g');
     group.setAttribute('id', 'mol-ext-lactose');
     group.setAttribute('class', 'stage-molecule');
-    group.setAttribute('transform', 'translate(220, 48)');
+    group.setAttribute('transform', 'translate(196, 70)');
     group.innerHTML = `
       <g class="mol-visual brownian" style="--brownian-duration: 5.2s">
         <circle r="24" fill="var(--small-molecule)" fill-opacity="0.14" stroke="var(--small-molecule)" stroke-opacity="0.35" stroke-width="1.2" />
@@ -1151,7 +1349,7 @@ export class LacView implements ILevel {
     const group = document.createElementNS(SVG_NS, 'g');
     group.setAttribute('id', 'mol-ext-glucose');
     group.setAttribute('class', 'stage-molecule');
-    group.setAttribute('transform', 'translate(995, 52)');
+    group.setAttribute('transform', 'translate(1004, 70)');
     group.innerHTML = `
       <g class="mol-visual brownian" style="--brownian-duration: 5.6s; --brownian-delay: -1.8s">
         <circle r="22" fill="var(--dna-backbone)" fill-opacity="0.12" stroke="var(--dna-backbone)" stroke-opacity="0.32" stroke-width="1.2" />
@@ -1370,22 +1568,40 @@ export class LacView implements ILevel {
     id: string;
     cx: number;
     cy: number;
+    x1: number;
+    x2: number;
+    lineY: number;
     hitRadius: number;
-    notchPath: string;
     stroke: string;
     label: string;
+    labelX: number;
     labelY: number;
   }): SVGGElement {
     const group = document.createElementNS(SVG_NS, 'g');
     group.setAttribute('id', opts.id);
     group.setAttribute('class', 'dna-drop-zone');
 
-    const notch = document.createElementNS(SVG_NS, 'path');
-    notch.setAttribute('d', opts.notchPath);
-    notch.setAttribute('fill', 'rgba(15, 23, 42, 0.88)');
-    notch.setAttribute('stroke', opts.stroke);
-    notch.setAttribute('stroke-width', '4.5');
-    notch.setAttribute('stroke-linejoin', 'round');
+    const bracketPathD = `M ${opts.x1} ${opts.lineY - 6} V ${opts.lineY} H ${opts.x2} V ${opts.lineY - 6}`;
+
+    const glow = document.createElementNS(SVG_NS, 'path');
+    glow.setAttribute('class', 'dna-site-glow');
+    glow.setAttribute('d', `M ${opts.x1} ${opts.lineY - 5} V ${opts.lineY} H ${opts.x2} V ${opts.lineY - 5}`);
+    glow.setAttribute('fill', 'none');
+    glow.setAttribute('stroke', opts.stroke);
+    glow.setAttribute('stroke-width', '7');
+    glow.setAttribute('stroke-opacity', '0.14');
+    glow.setAttribute('stroke-linecap', 'round');
+    glow.setAttribute('stroke-linejoin', 'round');
+
+    const line = document.createElementNS(SVG_NS, 'path');
+    line.setAttribute('class', 'dna-site-line');
+    line.setAttribute('d', bracketPathD);
+    line.setAttribute('fill', 'none');
+    line.setAttribute('stroke', opts.stroke);
+    line.setAttribute('stroke-width', '3');
+    line.setAttribute('stroke-opacity', '0.92');
+    line.setAttribute('stroke-linecap', 'round');
+    line.setAttribute('stroke-linejoin', 'round');
 
     const hit = document.createElementNS(SVG_NS, 'circle');
     hit.setAttribute('class', 'drop-zone-hitarea');
@@ -1394,16 +1610,33 @@ export class LacView implements ILevel {
     hit.setAttribute('r', String(opts.hitRadius));
 
     const label = document.createElementNS(SVG_NS, 'text');
-    label.setAttribute('x', String(opts.cx));
+    label.setAttribute('x', String(opts.labelX));
     label.setAttribute('y', String(opts.labelY));
     label.setAttribute('text-anchor', 'middle');
     label.setAttribute('fill', opts.stroke);
     label.setAttribute('font-family', 'var(--font-mono)');
-    label.setAttribute('font-size', '13');
+    label.setAttribute('font-size', '12.5');
     label.setAttribute('font-weight', '600');
     label.textContent = opts.label;
 
-    group.append(notch, label, hit);
+    group.append(glow, line, label, hit);
+    return group;
+  }
+
+  private createLaciBackNode(): SVGGElement {
+    const group = document.createElementNS(SVG_NS, 'g');
+    group.setAttribute('id', 'mol-laci-back');
+    group.setAttribute('class', 'stage-molecule-back');
+    group.setAttribute('transform', 'translate(548, 454)');
+
+    const body = document.createElementNS(SVG_NS, 'g');
+    body.setAttribute('class', 'mol-visual');
+    body.innerHTML = `
+      <path d="M 24 -8 C 46 -10, 68 -4, 68 8 L 68 32 C 68 42, 40 42, 34 32 L 28 10 C 26 2, 20 -2, 24 -8 Z"
+            fill="#be123c" fill-opacity="0.96" stroke="#fb7185" stroke-width="2" stroke-linejoin="round" />
+      <path d="M -34 22 Q 0 32 36 22" fill="none" stroke="#9f1239" stroke-opacity="0.55" stroke-width="3.2" stroke-linecap="round" />
+    `;
+    group.appendChild(body);
     return group;
   }
 
@@ -1411,35 +1644,49 @@ export class LacView implements ILevel {
     const group = document.createElementNS(SVG_NS, 'g');
     group.setAttribute('id', 'mol-laci');
     group.setAttribute('class', 'stage-molecule');
-    group.setAttribute('transform', 'translate(570, 412)');
+    group.setAttribute('transform', 'translate(548, 454)');
     group.style.cursor = 'pointer';
 
-    const halo = this.createScanHalo('var(--repressor-color)', 46);
+    const halo = this.createScanHalo('var(--repressor-color)', 54);
 
     const body = document.createElementNS(SVG_NS, 'g');
     body.setAttribute('class', 'mol-visual');
 
-    // Forma inicial ligada ao Operador: ombro estérico à esquerda bloqueia fisicamente a RNApol + sítio alostérico na porção superior posterior
+    // Perna direita traseira oculta no palco (fica no Z-layer atrás do DNA) e visível no drag ghost
+    this.laciRearGhostPathEl = document.createElementNS(SVG_NS, 'path');
+    this.laciRearGhostPathEl.setAttribute('class', 'rear-leg-ghost-only');
+    this.laciRearGhostPathEl.setAttribute(
+      'd',
+      'M 24 -8 C 46 -10, 68 -4, 68 8 L 68 32 C 68 42, 40 42, 34 32 L 28 10 C 26 2, 20 -2, 24 -8 Z',
+    );
+    this.laciRearGhostPathEl.setAttribute('fill', '#be123c');
+    this.laciRearGhostPathEl.setAttribute('fill-opacity', '0.96');
+    this.laciRearGhostPathEl.setAttribute('stroke', '#fb7185');
+    this.laciRearGhostPathEl.setAttribute('stroke-width', '2');
+    this.laciRearGhostPathEl.setAttribute('stroke-linejoin', 'round');
+
+    // Conformação ativa frontal: corpo superior + perna esquerda passando à frente da junção P/O (perna direita passa atrás do DNA)
     this.laciPathEl = document.createElementNS(SVG_NS, 'path');
     this.laciPathEl.setAttribute(
       'd',
-      'M -98 2 C -98 -24, -84 -36, -70 -36 L -56 -18 L -42 -36 C -14 -38, 42 -34, 42 -14 L 42 20 C 42 26, 34 26, 24 26 L 0 64 L -24 26 L -92 26 C -98 26, -98 18, -98 2 Z',
+      'M -72 6 C -74 -28, -54 -44, -38 -44 L -24 -26 L -10 -44 C 24 -46, 68 -32, 68 0 C 68 8, 52 10, 34 8 C 12 4, -24 2, -32 14 L -36 32 C -42 42, -72 42, -72 30 Z',
     );
     this.laciPathEl.setAttribute('fill', 'var(--repressor-color)');
+    this.laciPathEl.setAttribute('fill-opacity', '0.92');
     this.laciPathEl.setAttribute('stroke', '#fda4af');
     this.laciPathEl.setAttribute('stroke-width', '2.2');
     this.laciPathEl.setAttribute('stroke-linejoin', 'round');
 
     this.laciLigandEl = document.createElementNS(SVG_NS, 'g');
-    this.laciLigandEl.setAttribute('transform', 'translate(-56, -32)');
+    this.laciLigandEl.setAttribute('transform', 'translate(-24, -40)');
     this.laciLigandEl.setAttribute('opacity', '0');
     this.laciLigandEl.innerHTML = `
       <polygon points="0,-14 15,0 0,14 -15,0" fill="var(--small-molecule)" stroke="#fef3c7" stroke-width="1.5" />
     `;
 
     const label = document.createElementNS(SVG_NS, 'text');
-    label.setAttribute('x', '-20');
-    label.setAttribute('y', '2');
+    label.setAttribute('x', '0');
+    label.setAttribute('y', '-14');
     label.setAttribute('text-anchor', 'middle');
     label.setAttribute('dominant-baseline', 'central');
     label.setAttribute('fill', '#fff1f2');
@@ -1450,9 +1697,9 @@ export class LacView implements ILevel {
 
     const hit = document.createElementNS(SVG_NS, 'circle');
     hit.setAttribute('class', 'drop-zone-hitarea');
-    hit.setAttribute('r', '56');
+    hit.setAttribute('r', '60');
 
-    body.append(this.laciPathEl, this.laciLigandEl, label);
+    body.append(this.laciRearGhostPathEl, this.laciPathEl, this.laciLigandEl, label);
     group.append(halo, body, hit);
 
     return group;
@@ -1469,9 +1716,9 @@ export class LacView implements ILevel {
     body.setAttribute('class', 'mol-visual brownian');
     body.style.setProperty('--brownian-duration', '5.8s');
 
-    // Conformação fechada (não encaixa no Sítio CAP)
+    // Conformação fechada (não abraça o DNA sem cAMP)
     body.innerHTML = `
-      <path d="M -34 -18 C -34 -34, 34 -34, 34 -18 L 30 18 C 16 26, -16 26, -30 18 Z"
+      <path d="M -32 -16 C -32 -32, 32 -32, 32 -16 C 34 12, 16 24, 0 22 C -16 24, -34 12, -32 -16 Z"
             fill="var(--activator-color)" fill-opacity="0.82" stroke="#6ee7b7" stroke-width="2.2" />
       <text y="0" text-anchor="middle" dominant-baseline="central" fill="#022c22" font-family="var(--font-mono)" font-size="14" font-weight="700">CAP</text>
       <circle class="drop-zone-hitarea" r="52" />
@@ -1504,6 +1751,25 @@ export class LacView implements ILevel {
     return group;
   }
 
+  private createCapCampBackNode(): SVGGElement {
+    const group = document.createElementNS(SVG_NS, 'g');
+    group.setAttribute('id', 'mol-cap-camp-back');
+    group.setAttribute('class', 'stage-molecule-back');
+    group.setAttribute('transform', 'translate(195, 230)');
+
+    const body = document.createElementNS(SVG_NS, 'g');
+    body.setAttribute('class', 'mol-visual brownian');
+    body.style.setProperty('--brownian-duration', '5.1s');
+    body.innerHTML = `
+      <path d="M 14 -6 C 28 -10, 44 -4, 42 8 C 42 20, 40 26, 34 32 C 26 38, 18 30, 18 14 C 16 6, 12 0, 14 -6 Z"
+            fill="#059669" fill-opacity="0.96" stroke="#6ee7b7" stroke-width="2" stroke-linejoin="round" />
+      <path d="M -22 18 Q 0 26 22 18" fill="none" stroke="#34d399" stroke-opacity="0.4" stroke-width="2.6" stroke-linecap="round" />
+    `;
+
+    group.appendChild(body);
+    return group;
+  }
+
   private createCapCampNode(): SVGGElement {
     const group = document.createElementNS(SVG_NS, 'g');
     group.setAttribute('id', 'mol-cap-camp');
@@ -1513,13 +1779,15 @@ export class LacView implements ILevel {
     body.setAttribute('class', 'mol-visual brownian');
     body.style.setProperty('--brownian-duration', '5.1s');
 
-    // Conformação aberta com saliência semicircular inferior que encaixa em zone-cap
+    // Conformação aberta em sela orgânica: braço esquerdo na frente do DNA, braço direito passando por trás do DNA
     body.innerHTML = `
-      <path d="M -40 -26 C -32 -40, 32 -40, 40 -26 L 34 14 L 29 14 A 29 29 0 0 1 -29 14 L -34 14 Z"
-            fill="var(--activator-color)" stroke="#a7f3d0" stroke-width="2.5" filter="url(#lac-soft-glow)" />
+      <path class="rear-leg-ghost-only" d="M 14 -6 C 28 -10, 44 -4, 42 8 C 42 20, 40 26, 34 32 C 26 38, 18 30, 18 14 C 16 6, 12 0, 14 -6 Z"
+            fill="#059669" fill-opacity="0.96" stroke="#6ee7b7" stroke-width="2" stroke-linejoin="round" />
+      <path d="M -42 -24 C -32 -40, 32 -40, 42 -24 C 45 -10, 44 2, 34 6 C 22 9, 10 4, 0 4 C -10 4, -16 6, -18 14 C -18 28, -26 36, -34 30 C -42 20, -46 -4, -42 -24 Z"
+            fill="var(--activator-color)" fill-opacity="0.92" stroke="#a7f3d0" stroke-width="2.4" stroke-linejoin="round" filter="url(#lac-soft-glow)" />
       <circle cx="-22" cy="-26" r="8" fill="var(--small-molecule)" stroke="#fef3c7" stroke-width="1.5" />
       <circle cx="22" cy="-26" r="8" fill="var(--small-molecule)" stroke="#fef3c7" stroke-width="1.5" />
-      <text y="-2" text-anchor="middle" dominant-baseline="central" fill="#022c22" font-family="var(--font-mono)" font-size="11" font-weight="700">CAP-cAMP</text>
+      <text y="-8" text-anchor="middle" dominant-baseline="central" fill="#022c22" font-family="var(--font-mono)" font-size="11" font-weight="700">CAP-cAMP</text>
     `;
 
     group.append(body);
@@ -1557,10 +1825,10 @@ export class LacView implements ILevel {
     body.setAttribute('class', 'mol-visual brownian');
     body.style.setProperty('--brownian-duration', '6.4s');
 
-    // Enzima central (sem Fator σ: não possui o pé específico de reconhecimento do Promotor)
+    // Enzima central orgânica (sem Fator σ: não possui os domínios de leitura de -35/-10)
     body.innerHTML = `
-      <path d="M -46 -12 C -46 -38, 46 -38, 46 -12 L 42 18 C 20 26, -20 26, -42 18 Z"
-            fill="var(--enzyme-core)" fill-opacity="0.86" stroke="#a5b4fc" stroke-width="2.2" stroke-linejoin="round" />
+      <path d="M -46 -12 C -46 -40, 46 -40, 46 -12 C 48 14, 28 24, 0 22 C -28 24, -48 14, -46 -12 Z"
+            fill="var(--enzyme-core)" fill-opacity="0.88" stroke="#a5b4fc" stroke-width="2.2" stroke-linejoin="round" />
       <text y="-4" text-anchor="middle" dominant-baseline="central" fill="#eef2ff" font-family="var(--font-mono)" font-size="13" font-weight="700">RNApol</text>
       <circle class="drop-zone-hitarea" r="56" />
     `;
@@ -1581,14 +1849,35 @@ export class LacView implements ILevel {
     body.style.setProperty('--brownian-duration', '4.8s');
     body.style.setProperty('--brownian-delay', '-0.9s');
 
+    // Subunidade σ com dois lobos de reconhecimento das caixas -35 e -10
     body.innerHTML = `
-      <path d="M -22 -14 C -22 -24, 22 -24, 22 -14 L 18 10 L 14 10 L 14 24 L -14 24 L -14 10 L -18 10 Z"
+      <path d="M -30 -10 C -26 -24, 26 -24, 30 -10 C 34 6, 30 22, 20 26 C 12 28, 8 18, 0 18 C -8 18, -12 28, -20 26 C -30 22, -34 6, -30 -10 Z"
             fill="#a855f7" stroke="#e9d5ff" stroke-width="2" stroke-linejoin="round" />
       <text y="-4" text-anchor="middle" dominant-baseline="central" fill="#faf5ff" font-family="var(--font-mono)" font-size="11.5" font-weight="700">Fator σ</text>
       <circle class="drop-zone-hitarea" r="46" />
     `;
 
     group.append(halo, body);
+    return group;
+  }
+
+  private createRnapSigmaBackNode(): SVGGElement {
+    const group = document.createElementNS(SVG_NS, 'g');
+    group.setAttribute('id', 'mol-rnap-sigma-back');
+    group.setAttribute('class', 'stage-molecule-back');
+    group.setAttribute('transform', 'translate(755, 210)');
+
+    const body = document.createElementNS(SVG_NS, 'g');
+    body.setAttribute('class', 'mol-visual brownian');
+    body.style.setProperty('--brownian-duration', '6.1s');
+    body.innerHTML = `
+      <path d="M 14 2 C 30 -4, 52 -6, 52 6 C 52 18, 48 32, 38 38 C 28 44, 20 32, 16 18 C 14 10, 12 6, 14 2 Z"
+            fill="#4338ca" fill-opacity="0.96" stroke="#818cf8" stroke-width="2" stroke-linejoin="round" />
+      <path d="M 10 8 C 22 4, 36 6, 38 14 C 40 24, 35 35, 28 37 C 20 39, 16 26, 8 22 Z"
+            fill="#7e22ce" fill-opacity="0.94" stroke="#d8b4fe" stroke-width="1.5" stroke-linejoin="round" />
+    `;
+
+    group.appendChild(body);
     return group;
   }
 
@@ -1601,14 +1890,21 @@ export class LacView implements ILevel {
     body.setAttribute('class', 'mol-visual brownian');
     body.style.setProperty('--brownian-duration', '6.1s');
 
-    // Holoenzima completa: RNApol + subunidade σ formando o encaixe retangular do Promotor (P)
+    // Holoenzima completa: perna esquerda na frente do DNA, perna direita/lobo traseiro por trás do DNA
     body.innerHTML = `
-      <path class="rnap-nascent-mrna mrna-flow-strand" d="M -8 -34 Q -24 -64, -6 -92 T -18 -134"
+      <path class="rnap-nascent-mrna mrna-flow-strand" d="M 16 -24 Q 4 -58, 20 -88 T 8 -132"
             fill="none" stroke="var(--mrna-strand)" stroke-width="4.5" stroke-linecap="round" opacity="0" />
-      <path d="M -50 -14 C -50 -42, 50 -42, 50 -14 L 46 16 L 34 16 L 34 42 L -34 42 L -34 16 L -46 16 Z"
-            fill="var(--enzyme-core)" stroke="#a5b4fc" stroke-width="2.4" stroke-linejoin="round" filter="url(#lac-soft-glow)" />
-      <path d="M -26 14 L 26 14 L 26 42 L -26 42 Z" fill="#a855f7" fill-opacity="0.92" stroke="#e9d5ff" stroke-width="1.6" />
-      <text y="-8" text-anchor="middle" dominant-baseline="central" fill="#eef2ff" font-family="var(--font-mono)" font-size="12.5" font-weight="700">RNApol-σ</text>
+      <g class="rear-leg-ghost-only">
+        <path d="M 14 2 C 30 -4, 52 -6, 52 6 C 52 18, 48 32, 38 38 C 28 44, 20 32, 16 18 C 14 10, 12 6, 14 2 Z"
+              fill="#4338ca" fill-opacity="0.96" stroke="#818cf8" stroke-width="2" stroke-linejoin="round" />
+        <path d="M 10 8 C 22 4, 36 6, 38 14 C 40 24, 35 35, 28 37 C 20 39, 16 26, 8 22 Z"
+              fill="#7e22ce" fill-opacity="0.94" stroke="#d8b4fe" stroke-width="1.5" stroke-linejoin="round" />
+      </g>
+      <path d="M -52 -12 C -52 -42, 52 -42, 52 -12 C 52 2, 46 12, 32 14 C 18 16, 4 10, -16 18 C -20 30, -28 42, -38 36 C -48 30, -54 10, -52 -12 Z"
+            fill="var(--enzyme-core)" fill-opacity="0.92" stroke="#a5b4fc" stroke-width="2.4" stroke-linejoin="round" filter="url(#lac-soft-glow)" />
+      <path d="M -38 8 C -26 -2, 22 -2, 34 6 C 34 14, 22 18, 8 18 C -8 18, -16 36, -28 36 C -36 34, -42 22, -38 8 Z"
+            fill="#a855f7" fill-opacity="0.9" stroke="#e9d5ff" stroke-width="1.6" stroke-linejoin="round" />
+      <text y="-10" text-anchor="middle" dominant-baseline="central" fill="#eef2ff" font-family="var(--font-mono)" font-size="12.5" font-weight="700">RNApol-σ</text>
     `;
 
     group.append(body);
@@ -1741,17 +2037,17 @@ export class LacView implements ILevel {
       <div class="control-status-bar" aria-live="polite">
         <div class="control-chip" data-control="negative" data-state="repressed">
           <span class="control-chip__dot" aria-hidden="true"></span>
-          <span class="control-chip__label">LacI (Freio):</span>
-          <strong class="control-chip__value">BLOQUEANDO</strong>
+          <span class="control-chip__label">LacI:</span>
+          <strong class="control-chip__value">BLOQ</strong>
         </div>
         <div class="control-chip" data-control="positive" data-state="inactive">
           <span class="control-chip__dot" aria-hidden="true"></span>
-          <span class="control-chip__label">CAP-cAMP (Acelerador):</span>
+          <span class="control-chip__label">CAP:</span>
           <strong class="control-chip__value">OFF</strong>
         </div>
         <div class="control-chip" data-control="operon" data-state="off">
           <span class="control-chip__dot" aria-hidden="true"></span>
-          <span class="control-chip__label">Operon lac:</span>
+          <span class="control-chip__label">Operon:</span>
           <strong class="control-chip__value">OFF</strong>
         </div>
       </div>
@@ -1783,27 +2079,27 @@ export class LacView implements ILevel {
         <span class="challenge-hud-banner__sub">Mantenha a glicose entre 35% e 75% · Sem setas de guia</span>
       </div>
       <div class="stage-countdown-overlay" hidden aria-live="assertive"></div>
+      <div class="concept-banner-backdrop" hidden data-visible="false" aria-hidden="true"></div>
       <div class="concept-banner" hidden data-visible="false" data-placement="center" data-exiting="false" aria-live="polite"></div>
       <div class="feedback-toast" hidden data-visible="false" aria-live="polite"></div>
       <div class="stage-cta-group">
-        <button type="button" class="autonomous-mode-cta" data-active="false" hidden>▶ Observar Célula Autônoma</button>
-        <button type="button" class="exit-lock-cta" hidden>Avançar para Trava de Saída</button>
+        <button type="button" class="view-result-cta" hidden>★ Ver Resultado</button>
+        <button type="button" class="next-phase-cta" hidden>Próxima Fase →</button>
       </div>
 
       <div class="boss-event-backdrop" data-open="false" hidden>
         <section class="boss-event-card" role="dialog" aria-modal="true" aria-labelledby="boss-event-title">
-          <span class="boss-event-card__badge">⚠ Evento Crítico · Boss do Nível 1</span>
+          <span class="boss-event-card__badge">⚠ Teste Final · Nível 1</span>
           <h2 class="boss-event-card__title" id="boss-event-title">Cepa Mutante #42</h2>
           <div class="boss-event-chips" aria-hidden="true">
             <span class="boss-event-chip boss-event-chip--empty">Meio sem Lactose (0%)</span>
-            <span class="boss-event-chip boss-event-chip--active">β-gal ON Constitutivo</span>
+            <span class="boss-event-chip boss-event-chip--active">β-gal ON sem parar</span>
           </div>
           <p class="boss-event-card__desc">
-            Homeostase dominada! Diagnostique a mutação desta cepa para liberar a saída do Nível 1.
+            Homeostase dominada! Diagnostique a mutação desta cepa no Teste Final para concluir o Nível 1.
           </p>
           <div class="boss-event-card__actions">
-            <button type="button" class="btn-primary boss-event-card__cta" data-action="start-boss">Enfrentar Desafio Final</button>
-            <button type="button" class="btn-ghost" data-action="dismiss-boss">Observar célula antes</button>
+            <button type="button" class="btn-primary boss-event-card__cta" data-action="start-boss">Iniciar Teste Final →</button>
           </div>
         </section>
       </div>
@@ -1811,7 +2107,7 @@ export class LacView implements ILevel {
       <div class="mutation-backdrop" data-open="false" hidden>
         <section class="mutation-modal" role="dialog" aria-modal="true" aria-labelledby="mutation-title">
           <div class="mutation-modal__head">
-            <span class="mutation-modal__badge">Boss · Trava de Saída · Nível 1</span>
+            <span class="mutation-modal__badge">Teste Final · Nível 1</span>
             <h2 class="mutation-modal__title" id="mutation-title">Laboratório da Cepa Mutante #42</h2>
             <p class="mutation-modal__scenario">
               <strong>β-gal está ON sem lactose.</strong> Teste a célula abaixo e aplique o plasmídeo funcional para restaurar o controle!
@@ -1827,10 +2123,10 @@ export class LacView implements ILevel {
             <div class="mutant-preview" data-drop-active="false" aria-label="Palco interativo da Cepa Mutante #42">
               <div class="mutant-preview__bar">
                 <span class="mutant-preview__chip mutant-preview__chip--empty boss-chip-medium">Meio: 0% Lactose · 0% Glicose</span>
-                <span class="mutant-preview__chip mutant-preview__chip--active boss-chip-rate">β-gal: ON 100% Constitutiva</span>
+                <span class="mutant-preview__chip mutant-preview__chip--active boss-chip-rate">β-gal: ON 100% (sem desligar)</span>
               </div>
               <svg class="mutant-preview__svg" viewBox="0 0 540 164" data-rate="HIGH" data-rescued="false" role="img" aria-label="Cepa Mutante #42 interativa">
-                <line x1="12" y1="32" x2="528" y2="32" stroke="#38bdf8" stroke-opacity="0.38" stroke-width="2" stroke-dasharray="6 4" />
+                <line x1="12" y1="32" x2="528" y2="32" stroke="#fde68a" stroke-opacity="0.48" stroke-width="2" stroke-dasharray="6 4" />
                 <text id="boss-ext-label" x="270" y="15" text-anchor="middle" fill="#94a3b8" font-family="var(--font-mono)" font-size="9.5">Meio externo: 0% Lactose · 0% Glicose</text>
                 <g id="boss-ext-lactose" hidden pointer-events="none">
                   <g transform="translate(86, 17)"><polygon points="0,-7 8,0 0,7 -8,0" fill="#fbbf24" stroke="#fef3c7" stroke-width="1.2" /></g>
@@ -1840,28 +2136,35 @@ export class LacView implements ILevel {
                   <g transform="translate(132, 17)"><polygon points="0,-7 6,-3.5 6,3.5 0,7 -6,3.5 -6,-3.5" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.2" /></g>
                   <g transform="translate(402, 17)"><polygon points="0,-7 6,-3.5 6,3.5 0,7 -6,3.5 -6,-3.5" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.2" /></g>
                 </g>
+                <g id="boss-cap-camp-back" transform="translate(68, 96)" pointer-events="none">
+                  <path d="M 6 0 C 14 -2, 21 0, 20 7 C 20 13, 18 17, 13 19 C 9 20, 7 13, 6 6 Z" fill="#059669" stroke="#6ee7b7" stroke-width="1.4" />
+                </g>
+                <g id="boss-wildtype-laci-back" transform="translate(198, 118)" data-visible="false" hidden pointer-events="none">
+                  <path d="M 10 -4 C 21 -4, 32 -1, 32 5 L 30 16 C 28 21, 16 21, 14 14 L 12 4 Z" fill="#059669" stroke="#6ee7b7" stroke-width="1.6" />
+                </g>
                 <line x1="20" y1="124" x2="520" y2="124" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" />
-                <rect x="46" y="114" width="52" height="20" rx="5" fill="#0f172a" stroke="#10b981" stroke-width="1.5" />
-                <text x="72" y="127" text-anchor="middle" fill="#6ee7b7" font-family="var(--font-mono)" font-size="9.5" font-weight="700">CAP</text>
-                <g id="boss-cap-camp" transform="translate(72, 92)" pointer-events="none">
-                  <path d="M -20 -6 C -20 -16, 20 -16, 20 -6 L 17 10 L 12 10 A 12 12 0 0 1 -12 10 L -17 10 Z" fill="#10b981" stroke="#a7f3d0" stroke-width="1.5" />
-                  <circle cx="-10" cy="-9" r="3.6" fill="#fbbf24" />
-                  <circle cx="10" cy="-9" r="3.6" fill="#fbbf24" />
-                  <text y="2" text-anchor="middle" fill="#ecfdf5" font-family="var(--font-mono)" font-size="7.2" font-weight="800">CAP+cAMP</text>
+                <path d="M 42 131 V 135 H 94 V 131" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                <text x="68" y="147" text-anchor="middle" fill="#6ee7b7" font-family="var(--font-mono)" font-size="9.5" font-weight="700">CAP</text>
+                <g id="boss-cap-camp" transform="translate(68, 96)" pointer-events="none">
+                  <path d="M -20 -8 C -15 -18, 15 -18, 20 -8 C 22 -1, 20 5, 14 6 C 8 7, -2 2, -6 6 C -7 12, -9 19, -13 18 C -18 16, -22 4, -20 -8 Z" fill="#10b981" stroke="#a7f3d0" stroke-width="1.5" />
+                  <circle cx="-10" cy="-10" r="3.6" fill="#fbbf24" />
+                  <circle cx="10" cy="-10" r="3.6" fill="#fbbf24" />
+                  <text y="-1" text-anchor="middle" fill="#ecfdf5" font-family="var(--font-mono)" font-size="7" font-weight="800">CAP+cAMP</text>
                 </g>
-                <rect x="114" y="114" width="46" height="20" rx="5" fill="#0f172a" stroke="#14b8a6" stroke-width="1.8" />
-                <text x="137" y="127" text-anchor="middle" fill="#5eead4" font-family="var(--font-mono)" font-size="10" font-weight="700">P</text>
+                <path d="M 108 131 V 135 H 184 V 131" fill="none" stroke="#14b8a6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                <text x="136" y="147" text-anchor="middle" fill="#5eead4" font-family="var(--font-mono)" font-size="10" font-weight="700">P</text>
                 <g id="boss-zone-operator" style="cursor: pointer;">
-                  <rect x="176" y="113" width="58" height="22" rx="6" fill="rgba(244, 63, 94, 0.14)" stroke="#f43f5e" stroke-width="1.7" stroke-dasharray="4 3" />
-                  <text x="205" y="127" text-anchor="middle" fill="#fda4af" font-family="var(--font-mono)" font-size="10" font-weight="700">O</text>
+                  <rect x="164" y="106" width="78" height="48" fill="transparent" />
+                  <path d="M 164 139 V 143 H 242 V 139" fill="none" stroke="#f43f5e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                  <text x="206" y="155" text-anchor="middle" fill="#fda4af" font-family="var(--font-mono)" font-size="10" font-weight="700">O</text>
                 </g>
-                <rect x="250" y="114" width="214" height="20" rx="6" fill="rgba(56, 189, 248, 0.16)" stroke="#38bdf8" stroke-width="1.5" />
-                <text x="357" y="127" text-anchor="middle" fill="#e0f2fe" font-family="var(--font-mono)" font-size="10" font-weight="700">lacZ · lacY · lacA</text>
+                <rect x="242" y="114" width="222" height="20" rx="6" fill="rgba(56, 189, 248, 0.16)" stroke="#38bdf8" stroke-width="1.5" />
+                <text x="353" y="127" text-anchor="middle" fill="#e0f2fe" font-family="var(--font-mono)" font-size="10" font-weight="700">lacZ · lacY · lacA</text>
                 <g id="boss-transcription-group" pointer-events="none">
-                  <path class="mrna-flow-strand" d="M 152 104 Q 230 88 308 96 T 456 94" fill="none" stroke="#c084fc" stroke-width="3.2" stroke-linecap="round" />
+                  <path class="mrna-flow-strand" d="M 174 104 Q 245 88 318 96 T 456 94" fill="none" stroke="#c084fc" stroke-width="3.2" stroke-linecap="round" />
                   <g class="mutant-rnap-glide">
-                    <rect x="126" y="92" width="44" height="24" rx="10" fill="#6366f1" stroke="#c7d2fe" stroke-width="1.6" />
-                    <text x="148" y="107" text-anchor="middle" fill="#eef2ff" font-family="var(--font-mono)" font-size="8.5" font-weight="700">RNApol</text>
+                    <rect x="122" y="92" width="44" height="24" rx="10" fill="#6366f1" stroke="#c7d2fe" stroke-width="1.6" />
+                    <text x="144" y="107" text-anchor="middle" fill="#eef2ff" font-family="var(--font-mono)" font-size="8.5" font-weight="700">RNApol</text>
                   </g>
                   <g transform="translate(494, 92)">
                     <circle cx="-6" cy="0" r="6" fill="#4f46e5" stroke="#a5b4fc" stroke-width="1.1" />
@@ -1871,14 +2174,14 @@ export class LacView implements ILevel {
                 </g>
                 <g id="boss-mutant-laci" transform="translate(205, 62)" style="cursor: grab; touch-action: none;">
                   <g class="boss-mutant-laci__body">
-                    <path d="M -26 -10 C -26 -21, 26 -21, 26 -10 L 22 6 L 8 6 L 0 15 L -8 6 L -22 6 Z" fill="#f43f5e" fill-opacity="0.92" stroke="#fecdd3" stroke-width="1.6" />
-                    <path d="M -5 -16 L 2 -7 L -4 2" fill="none" stroke="#881337" stroke-width="2" stroke-linecap="round" />
+                    <path d="M -26 -4 C -26 -20, 26 -20, 26 -4 C 28 10, 12 14, 0 12 C -12 14, -28 10, -26 -4 Z" fill="#f43f5e" fill-opacity="0.92" stroke="#fecdd3" stroke-width="1.6" />
+                    <path d="M -5 -14 L 2 -6 L -4 3" fill="none" stroke="#881337" stroke-width="2" stroke-linecap="round" />
                     <text y="-2" text-anchor="middle" fill="#fff1f2" font-family="var(--font-mono)" font-size="9" font-weight="800">LacI*</text>
                     <text y="24" text-anchor="middle" fill="#fda4af" font-family="var(--font-mono)" font-size="7.5" font-weight="600">Arraste/toque → O</text>
                   </g>
                 </g>
-                <g id="boss-wildtype-laci" transform="translate(205, 114)" data-visible="false" hidden pointer-events="none">
-                  <path d="M -28 -14 C -28 -25, 28 -25, 28 -14 L 24 4 L 10 4 L 0 16 L -10 4 L -24 4 Z" fill="#10b981" stroke="#a7f3d0" stroke-width="1.8" />
+                <g id="boss-wildtype-laci" transform="translate(198, 118)" data-visible="false" hidden pointer-events="none">
+                  <path d="M -32 0 C -32 -18, 32 -18, 32 0 C 32 4, 24 6, 14 4 C 4 1, -8 1, -12 6 L -14 14 C -16 21, -28 21, -30 16 Z" fill="#10b981" stroke="#a7f3d0" stroke-width="1.8" />
                   <text y="-4" text-anchor="middle" fill="#ecfdf5" font-family="var(--font-mono)" font-size="9.5" font-weight="800">LacI+</text>
                 </g>
               </svg>
@@ -1890,11 +2193,37 @@ export class LacView implements ILevel {
             </div>
           </div>
           <div class="boss-rescue-section">
-            <span class="boss-rescue-label">Conserto Genético (Complementação) — arraste ou clique no plasmídeo para testar na Cepa #42:</span>
+            <span class="boss-rescue-label">Conserto Genético — arraste ou clique no plasmídeo para testar na Cepa #42:</span>
             <div class="boss-plasmid-grid"></div>
           </div>
           <div class="mutation-feedback" hidden></div>
           <div class="mutation-footer" hidden></div>
+        </section>
+      </div>
+
+      <div class="game-over-backdrop" data-open="false" hidden>
+        <section class="gameover-modal" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+          <span class="gameover-modal__badge">0 / 3 VIDAS · TENTATIVA #1</span>
+          <h2 class="gameover-modal__title" id="gameover-title">Limite de Erros Experimentais Atingido</h2>
+          <p class="gameover-modal__desc">
+            A célula perdeu o equilíbrio após esgotar o Escudo de Exploração (2 erros) e as 3 vidas desta tentativa.
+            Use o Lab Notes e observe a conformação de cada proteína e o sítio regulatório antes de soltar cada regulador — a 1ª consulta de cada ficha é livre!
+          </p>
+          <div class="gameover-modal__actions">
+            <button type="button" class="btn-primary" data-action="retry-attempt">Tentar Novamente (Tentativa #2)</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="victory-backdrop" data-open="false" hidden>
+        <section class="victory-modal" role="dialog" aria-modal="true" aria-labelledby="victory-title" data-has-more="false">
+          <!-- Preenchido dinamicamente por openVictoryModal() -->
+        </section>
+      </div>
+
+      <div class="share-result-backdrop" data-open="false" hidden>
+        <section class="share-result-modal" role="dialog" aria-modal="true" aria-labelledby="share-result-title" data-has-more="false">
+          <!-- Preenchido dinamicamente por openShareResultModal() -->
         </section>
       </div>
     `;
@@ -1905,7 +2234,7 @@ export class LacView implements ILevel {
       this.briefingBackdropEl.dataset.open = 'false';
       this.briefingBackdropEl.hidden = true;
       if (this.engine?.getState().phase === 'glucose-intro') {
-        this.showConceptBanner('DIAUXIC_INTRO');
+        this.showConceptBanner('DIAUXIC_SHIFT');
       }
     });
 
@@ -1936,6 +2265,7 @@ export class LacView implements ILevel {
     const skipIntroBtn = this.overlayLayer.querySelector('.intro-scene-skip') as HTMLButtonElement;
     skipIntroBtn.addEventListener('click', () => this.handleSkipIntro());
 
+    this.conceptBannerBackdropEl = this.overlayLayer.querySelector('.concept-banner-backdrop') as HTMLElement;
     this.conceptBannerEl = this.overlayLayer.querySelector('.concept-banner') as HTMLElement;
     this.feedbackToastEl = this.overlayLayer.querySelector('.feedback-toast') as HTMLElement;
     this.countdownOverlayEl = this.overlayLayer.querySelector('.stage-countdown-overlay') as HTMLElement;
@@ -1944,12 +2274,27 @@ export class LacView implements ILevel {
     this.challengeHudTimeEl = this.challengeHudEl.querySelector('.challenge-hud-banner__time') as HTMLElement;
     this.challengeHudFillEl = this.challengeHudEl.querySelector('.challenge-hud-banner__fill') as HTMLElement;
     this.challengeHudSubEl = this.challengeHudEl.querySelector('.challenge-hud-banner__sub') as HTMLElement;
-    this.autonomousBtnEl = this.overlayLayer.querySelector('.autonomous-mode-cta') as HTMLButtonElement;
-    this.exitLockBtnEl = this.overlayLayer.querySelector('.exit-lock-cta') as HTMLButtonElement;
+    this.viewResultBtnEl = this.overlayLayer.querySelector('.view-result-cta') as HTMLButtonElement;
+    this.nextPhaseBtnEl = this.overlayLayer.querySelector('.next-phase-cta') as HTMLButtonElement;
     this.bossBackdropEl = this.overlayLayer.querySelector('.boss-event-backdrop') as HTMLElement;
     this.mutationBackdropEl = this.overlayLayer.querySelector('.mutation-backdrop') as HTMLElement;
     this.mutationFeedbackEl = this.overlayLayer.querySelector('.mutation-feedback') as HTMLElement;
     this.mutationFooterEl = this.overlayLayer.querySelector('.mutation-footer') as HTMLElement;
+    this.gameOverBackdropEl = this.overlayLayer.querySelector('.game-over-backdrop') as HTMLElement;
+    this.victoryBackdropEl = this.overlayLayer.querySelector('.victory-backdrop') as HTMLElement;
+    this.victoryBackdropEl.addEventListener('click', (e) => {
+      if (e.target === this.victoryBackdropEl) {
+        this.closeVictoryModal(true);
+      }
+    });
+    this.shareBackdropEl = this.overlayLayer.querySelector('.share-result-backdrop') as HTMLElement;
+    this.shareBackdropEl.addEventListener('click', (e) => {
+      if (e.target === this.shareBackdropEl) {
+        this.closeShareResultModal();
+      }
+    });
+    const retryAttemptBtn = this.gameOverBackdropEl.querySelector('[data-action="retry-attempt"]') as HTMLButtonElement;
+    retryAttemptBtn.addEventListener('click', () => this.restartForNewAttempt());
     this.bossLabPreviewEl = this.mutationBackdropEl.querySelector('.mutant-preview') as HTMLElement;
     this.bossSvgEl = this.mutationBackdropEl.querySelector('.mutant-preview__svg') as SVGSVGElement;
     this.bossStimGlucoseBtn = this.mutationBackdropEl.querySelector('[data-boss-action="toggle-glucose"]') as HTMLButtonElement;
@@ -1962,19 +2307,15 @@ export class LacView implements ILevel {
     this.bossPlasmidGridEl = this.mutationBackdropEl.querySelector('.boss-plasmid-grid') as HTMLElement;
 
     const startBossBtn = this.bossBackdropEl.querySelector('[data-action="start-boss"]') as HTMLButtonElement;
-    const dismissBossBtn = this.bossBackdropEl.querySelector('[data-action="dismiss-boss"]') as HTMLButtonElement;
     startBossBtn.addEventListener('click', () => {
       this.closeBossEventModal();
       this.openMutationModal();
     });
-    dismissBossBtn.addEventListener('click', () => {
-      this.closeBossEventModal();
-    });
 
     this.bindBossLabInteractions();
 
-    this.autonomousBtnEl.addEventListener('click', () => this.toggleAutonomousMode());
-    this.exitLockBtnEl.addEventListener('click', () => this.openMutationModal());
+    this.viewResultBtnEl.addEventListener('click', () => this.openVictoryModal());
+    this.nextPhaseBtnEl.addEventListener('click', () => this.handleNextPhase());
 
     app.appendChild(this.overlayLayer);
   }
@@ -2009,6 +2350,26 @@ export class LacView implements ILevel {
       }),
       this.context.bus.on('manual:opened', () => {
         this.manualOpen = true;
+        if (this.engine && this.context) {
+          const state = this.engine.getState();
+          const liveScore = this.context.assessment.getLiveScore(
+            LAC_LEVEL_ID,
+            this.engine.getCrisisProgressPoints(state),
+          );
+          const delta = this.prevManualAutonomy - liveScore.manualAutonomy;
+          if (delta > 0) {
+            const anchors = this.context.hud.getLiveScoreAnchors();
+            const rect = anchors.manualBtnEl.getBoundingClientRect();
+            this.flyMetricToken({
+              fromClient: { x: rect.left + rect.width * 0.5, y: rect.bottom + 4 },
+              targetEl: anchors.scoreEl,
+              text: `-${delta} pts`,
+              tone: 'loss',
+            });
+          }
+          this.prevManualAutonomy = liveScore.manualAutonomy;
+          this.renderDynamicMetrics(state);
+        }
       }),
       this.context.bus.on('manual:closed', () => {
         this.manualOpen = false;
@@ -2076,7 +2437,8 @@ export class LacView implements ILevel {
     this.renderState(result.state);
     this.syncPoolAndManual();
     if (result.feedback.eventCode === 'DIAUXIC_SHIFT') {
-      this.presentBannerWithCountdown('DIAUXIC_SHIFT', 'START!');
+      this.dismissConceptBanner(true, true);
+      this.startCountdownSequence('START!');
     } else if (!this.showConceptBanner(result.feedback.eventCode)) {
       this.showFeedback(result.feedback);
     }
@@ -2124,17 +2486,26 @@ export class LacView implements ILevel {
 
     const result = this.engine.applyMolecule(moleculeId, targetZoneId);
     let escalateToLayer2 = false;
+    let actionRecord: ReturnType<typeof this.context.assessment.recordAction> | null = null;
     if (result.recordInTelemetry) {
-      const telemetry = this.context.assessment.recordAction(
+      const errorInfo = !result.feedback.valid
+        ? {
+            eventCode: result.feedback.eventCode,
+            title: LAC_ERROR_TITLES[result.feedback.eventCode] ?? 'Tentativa experimental incorreta',
+            detail: result.feedback.message,
+          }
+        : undefined;
+      actionRecord = this.context.assessment.recordAction(
         LAC_LEVEL_ID,
         result.feedback.valid,
         result.feedback.hintMoleculeId,
+        errorInfo,
       );
-      if (telemetry.shouldHighlightManual) {
+      if (actionRecord.shouldHighlightManual) {
         escalateToLayer2 = true;
         this.context.bus.emit('manual:hint', {
           moleculeId: result.feedback.hintMoleculeId,
-          consecutiveErrors: telemetry.consecutiveErrors,
+          consecutiveErrors: actionRecord.consecutiveErrors,
         });
       }
     }
@@ -2151,7 +2522,26 @@ export class LacView implements ILevel {
       this.isCountdownGateActive = true;
     }
 
-    this.context.bus.emit('feedback:action', result.feedback);
+    let displayFeedback = result.feedback;
+    if (!result.feedback.valid && actionRecord) {
+      if (actionRecord.shieldAbsorbed) {
+        const shieldNote =
+          actionRecord.shieldRemaining > 0
+            ? `Escudo absorveu (${actionRecord.shieldRemaining}/2 restante)`
+            : 'Escudo esgotado! Próximo erro consome vida';
+        displayFeedback = {
+          ...result.feedback,
+          message: `${result.feedback.message} · ${shieldNote}.`,
+        };
+      } else if (actionRecord.lifeLost) {
+        displayFeedback = {
+          ...result.feedback,
+          message: `${result.feedback.message} (-2 pts · -1 vida · restam ${actionRecord.livesRemaining}/3)`,
+        };
+      }
+    }
+
+    this.context.bus.emit('feedback:action', displayFeedback);
     this.renderState(result.state);
     this.syncPoolAndManual();
     if (escalateToLayer2) {
@@ -2161,7 +2551,69 @@ export class LacView implements ILevel {
     if (result.feedback.eventCode === 'CHALLENGE_STARTED') {
       this.playStageClearSequence(() => this.openChallengeBriefingModal());
     } else if (!this.showConceptBanner(result.feedback.eventCode)) {
-      this.showFeedback(result.feedback);
+      this.showFeedback(displayFeedback);
+    }
+
+    if (!result.feedback.valid) {
+      if (
+        result.feedback.eventCode !== 'BUMP_REPRESSOR' &&
+        result.feedback.eventCode !== 'RNAP_SIGMA_BUMPED'
+      ) {
+        this.triggerDidacticRecoil(moleculeId, targetZoneId);
+      }
+
+      if (actionRecord) {
+        const errSvgPt = this.getZoneSvgPoint(targetZoneId, result.state);
+        const errClientPt = this.svgToClientPoint(errSvgPt.x, errSvgPt.y);
+        const anchors = this.context.hud.getLiveScoreAnchors();
+
+        if (actionRecord.shieldAbsorbed) {
+          this.context.bus.emit('audio:shield-absorb', {
+            remaining: actionRecord.shieldRemaining,
+          });
+          this.flyMetricToken({
+            fromClient: errClientPt,
+            targetEl: anchors.shieldEl,
+            text: `🛡 Escudo (${actionRecord.shieldRemaining}/2)`,
+            tone: 'shield',
+          });
+        } else if (actionRecord.lifeLost) {
+          if (!actionRecord.gameOver) {
+            this.context.bus.emit('audio:life-lost', {
+              remaining: actionRecord.livesRemaining,
+            });
+          }
+          this.flyMetricToken({
+            fromClient: errClientPt,
+            targetEl: anchors.scoreEl,
+            text: '-2 pts',
+            tone: 'loss',
+          });
+          this.flyMetricToken({
+            fromClient: { x: errClientPt.x + 28, y: errClientPt.y - 12 },
+            targetEl: anchors.getLifePipEl(actionRecord.livesRemaining) ?? anchors.livesEl,
+            text: '-1 ❤',
+            tone: 'life',
+            delayMs: 110,
+          });
+        }
+
+        if (actionRecord.gameOver) {
+          this.context.interaction.clearSelection();
+          const attempts = actionRecord.telemetry.attempts ?? 1;
+          this.context.bus.emit('audio:game-over', {
+            levelId: LAC_LEVEL_ID,
+            attempts,
+          });
+          if (this.gameOverModalTimer !== null) {
+            window.clearTimeout(this.gameOverModalTimer);
+          }
+          this.gameOverModalTimer = window.setTimeout(() => {
+            this.gameOverModalTimer = null;
+            this.openGameOverModal();
+          }, 520);
+        }
+      }
     }
 
     if (result.feedback.eventCode === 'BUMP_REPRESSOR') {
@@ -2170,28 +2622,28 @@ export class LacView implements ILevel {
       this.triggerRnapBumpAnimation();
       this.spawnBurstParticles(755, 210, '#c084fc');
     } else if (result.feedback.eventCode === 'TRANSCRIPTION_BASAL') {
-      this.spawnBurstParticles(415, 432, 'var(--enzyme-core)');
+      this.spawnBurstParticles(432, 442, 'var(--enzyme-core)');
     } else if (result.feedback.eventCode === 'COMPLEX_FORMED') {
       this.triggerSnapAnimation(this.capCampEl);
       this.spawnBurstParticles(195, 230, 'var(--activator-color)');
     } else if (result.feedback.eventCode === 'CAP_CAMP_BOUND') {
       this.triggerSnapAnimation(this.capCampEl);
-      this.spawnBurstParticles(245, 422, 'var(--activator-color)');
+      this.spawnBurstParticles(246, 444, 'var(--activator-color)');
     } else if (result.feedback.eventCode === 'RNAP_SIGMA_FORMED') {
       this.triggerSnapAnimation(this.rnapSigmaEl);
       this.spawnBurstParticles(755, 210, '#c084fc');
     } else if (result.feedback.eventCode === 'ALLOSTERIC_SHIFT') {
-      this.spawnBurstParticles(570, 412, 'var(--small-molecule)');
+      this.spawnBurstParticles(548, 454, 'var(--small-molecule)');
     } else if (result.feedback.eventCode === 'TRANSCRIPTION_HIGH') {
-      this.spawnBurstParticles(415, 432, 'var(--status-ok)');
+      this.spawnBurstParticles(432, 442, 'var(--status-ok)');
     } else if (result.feedback.eventCode === 'ALLOLACTOSE_CLEARED') {
       this.spawnBurstParticles(610, 236, 'var(--repressor-color)');
     } else if (result.feedback.eventCode === 'PDE_CLEAVED') {
-      this.spawnBurstParticles(245, 422, '#2dd4bf');
+      this.spawnBurstParticles(246, 444, '#2dd4bf');
     } else if (result.feedback.eventCode === 'INDUCER_EXCLUSION') {
       this.spawnBurstParticles(340, 120, 'var(--repressor-color)');
     } else if (result.feedback.eventCode === 'HOMEOSTASIS_STABILIZED') {
-      this.spawnBurstParticles(570, 412, 'var(--status-ok)');
+      this.spawnBurstParticles(548, 454, 'var(--status-ok)');
     }
   }
 
@@ -2206,7 +2658,10 @@ export class LacView implements ILevel {
         !this.challengeBriefingBackdropEl.hidden ||
         !this.focusPopupBackdropEl.hidden ||
         !this.bossBackdropEl.hidden ||
-        !this.mutationBackdropEl.hidden;
+        !this.mutationBackdropEl.hidden ||
+        !this.gameOverBackdropEl.hidden ||
+        !this.victoryBackdropEl.hidden ||
+        !this.shareBackdropEl.hidden;
       if (modalOpen || this.isCountdownGateActive) return;
 
       const tickResult = this.engine.tick(200);
@@ -2227,7 +2682,8 @@ export class LacView implements ILevel {
           this.context.bus.emit('feedback:action', tickResult.feedback);
           const triggersBossAlert = eventCode === 'CHALLENGE_COMPLETED' && !this.bossPromptShown;
           if (triggersDiauxicCountdown) {
-            this.presentBannerWithCountdown('DIAUXIC_SHIFT', 'START!');
+            this.dismissConceptBanner(true, true);
+            this.startCountdownSequence('START!');
           } else if (eventCode === 'CHALLENGE_STARTED') {
             this.playStageClearSequence(() => this.openChallengeBriefingModal());
           } else if (triggersBossAlert) {
@@ -2277,17 +2733,17 @@ export class LacView implements ILevel {
     } else if (eventCode === 'HOMEOSTASIS_SURGE') {
       this.spawnBurstParticles(956, 134, 'var(--dna-operator)');
     } else if (eventCode === 'ALLOSTERIC_SHIFT') {
-      this.spawnBurstParticles(570, 412, 'var(--small-molecule)');
+      this.spawnBurstParticles(548, 454, 'var(--small-molecule)');
     } else if (eventCode === 'CAP_CAMP_BOUND') {
-      this.spawnBurstParticles(245, 422, 'var(--activator-color)');
+      this.spawnBurstParticles(246, 444, 'var(--activator-color)');
     } else if (eventCode === 'TRANSCRIPTION_HIGH') {
-      this.spawnBurstParticles(415, 432, 'var(--status-ok)');
+      this.spawnBurstParticles(432, 442, 'var(--status-ok)');
     } else if (eventCode === 'PDE_CLEAVED') {
-      this.spawnBurstParticles(245, 422, '#2dd4bf');
+      this.spawnBurstParticles(246, 444, '#2dd4bf');
     } else if (eventCode === 'INDUCER_EXCLUSION') {
       this.spawnBurstParticles(340, 120, 'var(--repressor-color)');
     } else if (eventCode === 'HOMEOSTASIS_STABILIZED') {
-      this.spawnBurstParticles(570, 412, 'var(--status-ok)');
+      this.spawnBurstParticles(548, 454, 'var(--status-ok)');
     } else if (eventCode === 'METABOLIC_RESET') {
       this.spawnBurstParticles(956, 134, 'var(--activator-color)');
       this.spawnBurstParticles(340, 120, 'var(--small-molecule)');
@@ -2321,14 +2777,121 @@ export class LacView implements ILevel {
   private renderDynamicMetrics(state: LacState): void {
     if (!this.context) return;
 
-    this.extracellularGlucoseEl.style.display = state.extGlucoseLevel <= 1 ? 'none' : '';
-    if (state.extGlucoseLevel > 1) {
-      this.extracellularGlucoseEl.style.opacity = Math.min(1, state.extGlucoseLevel / 100).toFixed(2);
+    // 1. Tonalidade do lúmen extracelular proporcional às concentrações
+    this.lumenGlucoseWashEl.setAttribute(
+      'opacity',
+      state.extGlucoseLevel <= 1
+        ? '0'
+        : Math.min(0.9, 0.18 + (state.extGlucoseLevel / 100) * 0.72).toFixed(2),
+    );
+    this.lumenLactoseWashEl.setAttribute(
+      'opacity',
+      state.extLactoseLevel <= 1
+        ? '0'
+        : Math.min(0.9, 0.18 + (state.extLactoseLevel / 100) * 0.72).toFixed(2),
+    );
+
+    // 2. Densidade proporcional dos enxames extracelulares (22 partículas cada)
+    const extGliTotal = this.extGlucoseParticles.length || 22;
+    const visibleGliCount =
+      state.extGlucoseLevel <= 1
+        ? 0
+        : Math.max(1, Math.ceil((state.extGlucoseLevel / 100) * extGliTotal));
+    this.extracellularGlucoseEl.style.display = visibleGliCount === 0 ? 'none' : '';
+    this.extGlucoseParticles.forEach((node, idx) => {
+      const visible = idx < visibleGliCount;
+      node.style.display = visible ? '' : 'none';
+      if (visible) {
+        const tierFactor = Math.max(0.38, Math.min(1, state.extGlucoseLevel / 100 + 0.18));
+        node.style.opacity = tierFactor.toFixed(2);
+      }
+    });
+
+    const extLacTotal = this.extLactoseParticles.length || 22;
+    const visibleLacCount =
+      state.extLactoseLevel <= 1
+        ? 0
+        : Math.max(1, Math.ceil((state.extLactoseLevel / 100) * extLacTotal));
+    this.extracellularLactoseEl.style.display = visibleLacCount === 0 ? 'none' : '';
+    this.extLactoseParticles.forEach((node, idx) => {
+      const visible = idx < visibleLacCount;
+      node.style.display = visible ? '' : 'none';
+      if (visible) {
+        const tierFactor = Math.max(0.38, Math.min(1, state.extLactoseLevel / 100 + 0.18));
+        node.style.opacity = tierFactor.toFixed(2);
+      }
+    });
+
+    this.lactoseGateEl.dataset.substrate = state.extLactoseLevel > 1 ? 'available' : 'empty';
+    this.glucoseGateEl.dataset.substrate = state.extGlucoseLevel > 1 ? 'available' : 'empty';
+
+    // 3. Callouts pontuais nas viradas de onda do meio externo (com histerese e cooldown)
+    const now = Date.now();
+    if (this.hasRenderedOnce && state.phase !== 'glucose-intro') {
+      const canCallout = now - this.lastMediumCalloutAt >= 1500;
+      if (this.prevExtLactosePresent === false && state.extLactoseLevel >= 18 && canCallout) {
+        this.spawnBurstParticles(340, 74, 'var(--small-molecule)');
+        this.spawnCustomStageCallout({
+          label: '↑ Lactose no meio!',
+          x: 340,
+          y: 62,
+          tone: 'small-molecule',
+        });
+        this.prevExtLactosePresent = true;
+        this.lastMediumCalloutAt = now;
+      } else if (this.prevExtLactosePresent === true && state.extLactoseLevel <= 1 && canCallout) {
+        this.spawnCustomStageCallout({
+          label: '↓ Lactose externa esgotou',
+          x: 340,
+          y: 62,
+          tone: 'warning',
+        });
+        this.prevExtLactosePresent = false;
+        this.lastMediumCalloutAt = now;
+      } else if (
+        this.prevExtGlucosePresent === false &&
+        state.extGlucoseLevel >= 18 &&
+        now - this.lastMediumCalloutAt >= 1500
+      ) {
+        this.spawnBurstParticles(860, 74, 'var(--dna-backbone)');
+        this.spawnCustomStageCallout({
+          label: '↑ Glicose no meio!',
+          x: 860,
+          y: 62,
+          tone: 'info',
+        });
+        this.prevExtGlucosePresent = true;
+        this.lastMediumCalloutAt = now;
+      } else if (
+        this.prevExtGlucosePresent === true &&
+        state.extGlucoseLevel <= 1 &&
+        now - this.lastMediumCalloutAt >= 1500
+      ) {
+        this.spawnCustomStageCallout({
+          label: '↓ Glicose externa esgotou',
+          x: 860,
+          y: 62,
+          tone: 'info',
+        });
+        this.prevExtGlucosePresent = false;
+        this.lastMediumCalloutAt = now;
+      }
     }
 
-    this.extracellularLactoseEl.style.display = state.extLactoseLevel <= 1 ? 'none' : '';
-    if (state.extLactoseLevel > 1) {
-      this.extracellularLactoseEl.style.opacity = Math.max(0.18, state.extLactoseLevel / 100).toFixed(2);
+    if (this.prevExtLactosePresent === null) {
+      this.prevExtLactosePresent = state.extLactoseLevel > 1;
+    } else if (state.extLactoseLevel >= 18) {
+      this.prevExtLactosePresent = true;
+    } else if (state.extLactoseLevel <= 1) {
+      this.prevExtLactosePresent = false;
+    }
+
+    if (this.prevExtGlucosePresent === null) {
+      this.prevExtGlucosePresent = state.extGlucoseLevel > 1;
+    } else if (state.extGlucoseLevel >= 18) {
+      this.prevExtGlucosePresent = true;
+    } else if (state.extGlucoseLevel <= 1) {
+      this.prevExtGlucosePresent = false;
     }
 
     this.extLactoseEl.style.display =
@@ -2342,14 +2905,34 @@ export class LacView implements ILevel {
       this.extGlucoseEl.style.opacity = Math.max(0.45, state.extGlucoseLevel / 100).toFixed(2);
     }
 
-    const showGlucose = state.glucoseOpen || state.intracellularGlucose >= 30;
-    this.glucoseDiffusionEl.style.display = showGlucose ? '' : 'none';
-    if (showGlucose) {
-      const opacity = state.glucoseOpen
-        ? Math.max(0.25, Math.min(1, Math.max(state.extGlucoseLevel, state.intracellularGlucose) / 100))
-        : Math.max(0.25, Math.min(1, (state.intracellularGlucose - 20) / 70));
-      this.glucoseDiffusionEl.style.opacity = opacity.toFixed(2);
+    // 4. Densidade proporcional dos enxames intracelulares (citoplasma)
+    const cytoGliTotal = this.cytoGlucoseParticles.length || 18;
+    const visibleCytoGli =
+      state.intracellularGlucose <= 4
+        ? 0
+        : Math.max(1, Math.round((state.intracellularGlucose / 100) * cytoGliTotal));
+    this.glucoseDiffusionEl.style.display = visibleCytoGli === 0 ? 'none' : '';
+    if (visibleCytoGli > 0) {
+      const cytoGliOpacity = Math.max(0.32, Math.min(1, state.intracellularGlucose / 90));
+      this.glucoseDiffusionEl.style.opacity = cytoGliOpacity.toFixed(2);
     }
+    this.cytoGlucoseParticles.forEach((node, idx) => {
+      node.style.display = idx < visibleCytoGli ? '' : 'none';
+    });
+
+    const cytoLacTotal = this.cytoLactoseParticles.length || 14;
+    const visibleCytoLac =
+      state.lactoseOpen && state.extLactoseLevel > 1
+        ? Math.max(2, Math.ceil((state.extLactoseLevel / 100) * cytoLacTotal))
+        : 0;
+    this.lactoseDiffusionEl.style.display = visibleCytoLac === 0 ? 'none' : '';
+    if (visibleCytoLac > 0) {
+      const cytoLacOpacity = Math.max(0.36, Math.min(1, state.extLactoseLevel / 100 + 0.15));
+      this.lactoseDiffusionEl.style.opacity = cytoLacOpacity.toFixed(2);
+    }
+    this.cytoLactoseParticles.forEach((node, idx) => {
+      node.style.display = idx < visibleCytoLac ? '' : 'none';
+    });
 
     const glucoseStreamEl = this.glucoseGateEl.querySelector('.channel-stream') as SVGGElement | null;
     if (glucoseStreamEl) {
@@ -2365,6 +2948,11 @@ export class LacView implements ILevel {
           ? Math.max(0.18, state.extLactoseLevel / 100).toFixed(2)
           : '0';
     }
+
+    const liveScore = this.context.assessment.getLiveScore(
+      LAC_LEVEL_ID,
+      this.engine?.getCrisisProgressPoints(state) ?? 0,
+    );
 
     this.context.hud.update({
       levelId: LAC_LEVEL_ID,
@@ -2384,6 +2972,7 @@ export class LacView implements ILevel {
                 state.intracellularGlucose <= IDEAL_GLUCOSE_MAX,
             }
           : undefined,
+      liveScore,
     });
 
     if (this.challengeHudEl) {
@@ -2414,7 +3003,7 @@ export class LacView implements ILevel {
           this.challengeHudEl.dataset.state = 'ideal';
           this.challengeHudBadgeEl.textContent = '✓ NA FAIXA IDEAL · CONTANDO';
           this.challengeHudSubEl.textContent =
-            'Mantenha a glicose entre 35% e 75% · Sem setas de guia';
+            'Mantenha a glicose entre 35% e 75%';
         }
       } else {
         this.challengeHudEl.hidden = true;
@@ -2538,7 +3127,6 @@ export class LacView implements ILevel {
     this.updateChannelVisual(this.glucoseGateEl, state.glucoseOpen);
     this.lactoseGateEl.dataset.needsClose =
       state.phase === 'surge' && state.lactoseOpen ? 'true' : 'false';
-    this.lactoseDiffusionEl.style.display = state.lactoseOpen ? '' : 'none';
 
     const acInhibited = state.glucoseOpen || state.endogenousGlucoseInhibition;
     this.adenylateCyclaseEl.dataset.active = acInhibited ? 'false' : 'true';
@@ -2554,44 +3142,56 @@ export class LacView implements ILevel {
     }
     this.betaGalBasalEl.dataset.active = state.lactoseOpen ? 'true' : 'false';
 
-    // 2. Atualiza LacI (mudança alostérica real de path + desprendimento e religação animados)
+    // 2. Atualiza LacI (mudança alostérica real de path + desprendimento e religação animados + perna traseira atrás do DNA)
     const laciDiscovered = state.discoveredIds.includes('laci');
     this.setHaloVisible(this.laciEl, !laciDiscovered);
 
     const activeLaciPath =
-      'M -98 2 C -98 -24, -84 -36, -70 -36 L -56 -18 L -42 -36 C -14 -38, 42 -34, 42 -14 L 42 20 C 42 26, 34 26, 24 26 L 0 64 L -24 26 L -92 26 C -98 26, -98 18, -98 2 Z';
+      'M -72 6 C -74 -28, -54 -44, -38 -44 L -24 -26 L -10 -44 C 24 -46, 68 -32, 68 0 C 68 8, 52 10, 34 8 C 12 4, -24 2, -32 14 L -36 32 C -42 42, -72 42, -72 30 Z';
     const inactiveLaciPath =
-      'M -98 2 C -98 -24, -84 -36, -70 -36 L -56 -18 L -42 -36 C -14 -38, 36 -34, 36 -14 L 36 18 C 36 28, -24 30, -92 26 C -98 26, -98 18, -98 2 Z';
+      'M -64 -6 C -64 -34, -48 -44, -38 -44 L -24 -26 L -10 -44 C 22 -46, 58 -32, 58 -4 C 58 20, 26 26, -4 26 C -34 26, -64 20, -64 -6 Z';
 
     const laciVisual = this.laciEl.querySelector('.mol-visual');
+    const laciBackVisual = this.laciBackEl.querySelector('.mol-visual');
     const laciDetachedNow = this.hasRenderedOnce && this.prevRepressorBound && !state.repressorBound;
     const laciReboundNow = this.hasRenderedOnce && !this.prevRepressorBound && state.repressorBound;
+    const showLaciRearLeg = state.repressorBound || state.laciActiveFree;
+
+    this.laciBackEl.style.display = showLaciRearLeg ? '' : 'none';
+    this.laciRearGhostPathEl.setAttribute('opacity', showLaciRearLeg ? '1' : '0');
 
     if (state.repressorBound) {
       this.laciEl.dataset.state = 'bound';
+      this.laciBackEl.dataset.state = 'bound';
       this.laciPathEl.setAttribute('d', activeLaciPath);
       this.laciLigandEl.setAttribute('opacity', '0');
       laciVisual?.classList.remove('brownian');
+      laciBackVisual?.classList.remove('brownian');
       if (laciReboundNow) {
-        this.glideNodeFromTo(this.laciEl, { x: 610, y: 236 }, { x: 570, y: 412 }, 850);
+        this.glideNodeFromTo(this.laciEl, { x: 610, y: 236 }, { x: 548, y: 454 }, 850);
       } else {
         this.cancelNodeAnimation(this.laciEl);
-        this.setNodePosition(this.laciEl, 570, 412);
+        this.setNodePosition(this.laciEl, 548, 454);
       }
     } else {
-      this.laciEl.dataset.state = state.laciActiveFree ? 'ready-rebind' : 'detached';
+      const nextLaciState = state.laciActiveFree ? 'ready-rebind' : 'detached';
+      this.laciEl.dataset.state = nextLaciState;
+      this.laciBackEl.dataset.state = nextLaciState;
       this.laciPathEl.setAttribute('d', state.laciActiveFree ? activeLaciPath : inactiveLaciPath);
       this.laciLigandEl.setAttribute('opacity', state.laciActiveFree ? '0' : '1');
       if (laciDetachedNow) {
         laciVisual?.classList.remove('brownian');
-        this.glideNodeFromTo(this.laciEl, { x: 570, y: 412 }, { x: 610, y: 236 }, 950, () => {
+        laciBackVisual?.classList.remove('brownian');
+        this.glideNodeFromTo(this.laciEl, { x: 548, y: 454 }, { x: 610, y: 236 }, 950, () => {
           if (this.engine && !this.engine.getState().repressorBound) {
             laciVisual?.classList.add('brownian');
+            laciBackVisual?.classList.add('brownian');
           }
         });
       } else if (!this.nodeAnimations.has(this.laciEl)) {
         this.setNodePosition(this.laciEl, 610, 236);
         laciVisual?.classList.add('brownian');
+        laciBackVisual?.classList.add('brownian');
       }
     }
 
@@ -2607,7 +3207,7 @@ export class LacView implements ILevel {
     const capVisual = this.capEl.querySelector('.mol-visual');
     if (showCapFree && capUnboundNow) {
       capVisual?.classList.remove('brownian');
-      this.glideNodeFromTo(this.capEl, { x: 245, y: 422 }, { x: 165, y: 225 }, 950, () => {
+      this.glideNodeFromTo(this.capEl, { x: 246, y: 444 }, { x: 165, y: 225 }, 950, () => {
         if (this.engine && !this.engine.getState().capCampBound) {
           capVisual?.classList.add('brownian');
         }
@@ -2622,39 +3222,51 @@ export class LacView implements ILevel {
     this.setHaloVisible(this.campEl, !state.discoveredIds.includes('camp'));
 
     this.capCampEl.style.display = showCapCamp ? '' : 'none';
+    this.capCampBackEl.style.display = showCapCamp ? '' : 'none';
     const capCampVisual = this.capCampEl.querySelector('.mol-visual');
+    const capCampBackVisual = this.capCampBackEl.querySelector('.mol-visual');
     const isCapBound = state.capCampBound && showCapCamp;
     this.dnaGroupEl.dataset.capBent = isCapBound ? 'true' : 'false';
     this.capRnapBridgeEl.dataset.active = isCapBound ? 'true' : 'false';
 
     if (isCapBound) {
       capCampVisual?.classList.remove('brownian');
+      capCampBackVisual?.classList.remove('brownian');
       if (capBoundNow) {
         this.glideNodeFromTo(
           this.capCampEl,
           { x: 195, y: 230, rotate: 0 },
-          { x: 245, y: 422, rotate: 5 },
+          { x: 246, y: 444, rotate: 6 },
           850,
         );
       } else {
         this.cancelNodeAnimation(this.capCampEl);
-        this.setNodePosition(this.capCampEl, 245, 422, 5);
+        this.setNodePosition(this.capCampEl, 246, 444, 6);
       }
     } else {
       this.cancelNodeAnimation(this.capCampEl);
       this.setNodePosition(this.capCampEl, 195, 230, 0);
       capCampVisual?.classList.add('brownian');
+      capCampBackVisual?.classList.add('brownian');
     }
 
+    const pdeSpawnedNow = this.hasRenderedOnce && !this.prevPdeAvailable && state.pdeAvailable;
     this.pdeEl.style.display = state.pdeAvailable ? '' : 'none';
     this.pdeEl.dataset.ready = state.phase === 'surge' && state.capCampBound ? 'true' : 'false';
     this.setHaloVisible(this.pdeEl, !state.discoveredIds.includes('pde'));
+    if (pdeSpawnedNow) {
+      this.triggerSpawnPing(this.pdeEl, 125, 340, '#2dd4bf', 0);
+    }
 
     const showEiia = state.eiiaAvailable || state.eiiaBound;
+    const eiiaSpawnedNow = this.hasRenderedOnce && !this.prevEiiaAvailable && state.eiiaAvailable;
     const eiiaDockedNow = this.hasRenderedOnce && !this.prevEiiaBound && state.eiiaBound;
     const eiiaReleasedNow = this.hasRenderedOnce && this.prevEiiaBound && !state.eiiaBound;
     this.setHaloVisible(this.eiiaEl, state.eiiaAvailable && !state.discoveredIds.includes('eiia'));
     const eiiaVisual = this.eiiaEl.querySelector('.mol-visual');
+    if (eiiaSpawnedNow) {
+      this.triggerSpawnPing(this.eiiaEl, 485, 178, '#fb7185', pdeSpawnedNow ? 160 : 0);
+    }
 
     if (state.eiiaBound) {
       this.eiiaEl.style.display = '';
@@ -2728,7 +3340,9 @@ export class LacView implements ILevel {
     this.setHaloVisible(this.sigmaEl, !state.discoveredIds.includes('sigma'));
 
     this.rnapSigmaEl.style.display = state.rnapSigmaCrafted ? '' : 'none';
+    this.rnapSigmaBackEl.style.display = state.rnapSigmaCrafted ? '' : 'none';
     const rnapSigmaVisual = this.rnapSigmaEl.querySelector('.mol-visual');
+    const rnapSigmaBackVisual = this.rnapSigmaBackEl.querySelector('.mol-visual');
     const rnapBoundNow =
       this.hasRenderedOnce && state.rnapSigmaCrafted && !this.prevRnapBound && state.rnapBound;
     const rnapUnboundNow =
@@ -2739,6 +3353,7 @@ export class LacView implements ILevel {
         if (rnapBoundNow) {
           this.isTravelingRnap = true;
           rnapSigmaVisual?.classList.remove('brownian', 'rnap-glide-basal', 'rnap-glide-high');
+          rnapSigmaBackVisual?.classList.remove('brownian', 'rnap-glide-basal', 'rnap-glide-high');
           this.mrnaGroupEl.dataset.transcription = 'NONE';
           this.mrnaGroupEl.style.opacity = '0';
           const nascentMrna = this.rnapSigmaEl.querySelector('.rnap-nascent-mrna') as SVGPathElement | null;
@@ -2747,7 +3362,7 @@ export class LacView implements ILevel {
           this.glideNodeFromTo(
             this.rnapSigmaEl,
             { x: 755, y: 210 },
-            { x: 415, y: 432 },
+            { x: 432, y: 442 },
             1050,
             () => {
               this.isTravelingRnap = false;
@@ -2759,7 +3374,7 @@ export class LacView implements ILevel {
           );
         } else if (!this.isTravelingRnap) {
           this.cancelNodeAnimation(this.rnapSigmaEl);
-          this.setNodePosition(this.rnapSigmaEl, 415, 432);
+          this.setNodePosition(this.rnapSigmaEl, 432, 442);
           this.applyRnapTranscriptionVisual(state);
         }
       } else {
@@ -2767,21 +3382,24 @@ export class LacView implements ILevel {
         this.applyRnapTranscriptionVisual(state);
         if (rnapUnboundNow) {
           rnapSigmaVisual?.classList.remove('brownian', 'rnap-glide-basal', 'rnap-glide-high');
+          rnapSigmaBackVisual?.classList.remove('brownian', 'rnap-glide-basal', 'rnap-glide-high');
           this.glideNodeFromTo(
             this.rnapSigmaEl,
-            { x: 415, y: 432 },
+            { x: 432, y: 442 },
             { x: 755, y: 210 },
             950,
             () => {
               const cur = this.engine?.getState();
               if (cur && cur.rnapSigmaCrafted && !cur.rnapBound && !this.isBumpingRnap) {
                 rnapSigmaVisual?.classList.add('brownian');
+                rnapSigmaBackVisual?.classList.add('brownian');
               }
             },
           );
         } else if (!this.nodeAnimations.has(this.rnapSigmaEl)) {
           this.setNodePosition(this.rnapSigmaEl, 755, 210);
           rnapSigmaVisual?.classList.add('brownian');
+          rnapSigmaBackVisual?.classList.add('brownian');
         }
       }
     } else if (!state.rnapSigmaCrafted) {
@@ -2789,24 +3407,27 @@ export class LacView implements ILevel {
       this.applyRnapTranscriptionVisual(state);
     }
 
+    if (this.hasRenderedOnce && state.phase !== 'autonomous') {
+      this.emitMilestoneScoreTokens(state);
+    }
+
     this.prevRepressorBound = state.repressorBound;
     this.prevCapCampBound = state.capCampBound;
     this.prevRnapBound = state.rnapBound;
     this.prevEiiaBound = state.eiiaBound;
+    this.prevPdeAvailable = state.pdeAvailable;
+    this.prevEiiaAvailable = state.eiiaAvailable;
+    this.prevCrisisMilestones = { ...state.crisisMilestones };
     this.hasRenderedOnce = true;
 
-    // 5. Atualiza StatusHUD, difusão dinâmica de glicose e CTAs da fase
+    // 5. Atualiza StatusHUD, difusão dinâmica de glicose e CTA de Próxima Fase
     this.renderDynamicMetrics(state);
 
-    const challengeDone =
-      state.challengeCompleted || state.phase === 'stabilized' || state.phase === 'autonomous';
-    this.exitLockBtnEl.hidden = !challengeDone;
-    this.autonomousBtnEl.hidden = !challengeDone;
-    this.autonomousBtnEl.dataset.active = state.phase === 'autonomous' ? 'true' : 'false';
-    this.autonomousBtnEl.textContent =
-      state.phase === 'autonomous'
-        ? '■ Sair do Modo Autônomo'
-        : '▶ Observar Célula Autônoma';
+    const levelCompleted = Boolean(
+      this.context.assessment.getLevelTelemetry(LAC_LEVEL_ID)?.completed,
+    );
+    this.viewResultBtnEl.hidden = !levelCompleted;
+    this.nextPhaseBtnEl.hidden = !levelCompleted;
 
     // 6. Re-registra draggables e dropZones de acordo com o estado atual
     this.syncStageInteractions(state);
@@ -2844,6 +3465,7 @@ export class LacView implements ILevel {
 
     const { interaction } = this.context;
     const discovered = new Set(state.discoveredIds);
+    const acInhibited = state.glucoseOpen || state.endogenousGlucoseInhibition;
 
     // Zonas no DNA e canais de membrana (ativação por contato)
     this.interactionCleanups.push(
@@ -2854,6 +3476,12 @@ export class LacView implements ILevel {
         y: 102,
         hitRadius: 90,
         accepts: (id) => id === 'ext-lactose' || id === 'eiia',
+        isCompatible: (id) =>
+          (id === 'ext-lactose' &&
+            !state.lactoseOpen &&
+            !state.eiiaBound &&
+            state.extLactoseLevel > 1) ||
+          (id === 'eiia' && state.eiiaAvailable && !state.eiiaBound),
       }),
       interaction.registerDropZone({
         id: 'channel-glucose',
@@ -2862,39 +3490,50 @@ export class LacView implements ILevel {
         y: 102,
         hitRadius: 90,
         accepts: (id) => id === 'ext-glucose',
+        isCompatible: (id) =>
+          id === 'ext-glucose' && !state.glucoseOpen && state.extGlucoseLevel > 1,
       }),
       interaction.registerDropZone({
         id: 'zone-cap',
         element: this.zoneCapEl,
-        x: 245,
-        y: 445,
+        x: 246,
+        y: 464,
         hitRadius: 76,
         accepts: (id) => id === 'cap-camp' || id === 'cap' || id === 'camp' || id === 'pde',
+        isCompatible: (id) =>
+          (id === 'cap-camp' && !state.capCampBound) ||
+          (id === 'pde' && state.capCampBound && acInhibited),
       }),
       interaction.registerDropZone({
         id: 'zone-promoter',
         element: this.zonePromoterEl,
-        x: 415,
-        y: 445,
+        x: 424,
+        y: 464,
         hitRadius: 76,
         accepts: (id) => id === 'rnap-sigma' || id === 'rnap',
+        isCompatible: (id) =>
+          id === 'rnap-sigma' && !state.repressorBound && !state.rnapBound,
       }),
       interaction.registerDropZone({
         id: 'zone-operator',
         element: this.zoneOperatorEl,
-        x: 570,
-        y: 445,
+        x: 562,
+        y: 464,
         hitRadius: 76,
         accepts: (id) =>
           id === 'allolactose' || id === 'rnap-sigma' || id === 'rnap' || id === 'laci',
+        isCompatible: (id) =>
+          (id === 'allolactose' && state.repressorBound) ||
+          (id === 'laci' && !state.repressorBound && !state.lactoseOpen),
       }),
       interaction.registerDropZone({
         id: 'target-laci',
         element: this.laciEl,
-        x: state.repressorBound ? 570 : 610,
-        y: state.repressorBound ? 412 : 236,
+        x: state.repressorBound ? 548 : 610,
+        y: state.repressorBound ? 454 : 236,
         hitRadius: 74,
         accepts: (id) => id === 'allolactose',
+        isCompatible: (id) => id === 'allolactose' && state.repressorBound,
       }),
     );
 
@@ -2908,7 +3547,7 @@ export class LacView implements ILevel {
           discovered: true,
           label: 'Lactose',
           role: 'small-molecule',
-          origin: { x: 220, y: 48 },
+          origin: { x: 196, y: 70 },
         }),
       );
     }
@@ -2922,7 +3561,7 @@ export class LacView implements ILevel {
           discovered: true,
           label: 'Glicose',
           role: 'small-molecule',
-          origin: { x: 995, y: 52 },
+          origin: { x: 1004, y: 70 },
         }),
       );
     }
@@ -2976,11 +3615,12 @@ export class LacView implements ILevel {
         interaction.registerDraggable({
           moleculeId: 'rnap-sigma',
           element: this.rnapSigmaEl,
+          pairedElement: this.rnapSigmaBackEl,
           source: 'stage',
           discovered: true,
           label: 'RNApol-σ',
           role: 'enzyme',
-          origin: state.rnapBound ? { x: 415, y: 432 } : { x: 755, y: 210 },
+          origin: state.rnapBound ? { x: 432, y: 442 } : { x: 755, y: 210 },
         }),
       );
     }
@@ -3037,11 +3677,12 @@ export class LacView implements ILevel {
         interaction.registerDraggable({
           moleculeId: 'cap-camp',
           element: this.capCampEl,
+          pairedElement: this.capCampBackEl,
           source: 'stage',
           discovered: true,
           label: 'CAP-cAMP',
           role: 'activator',
-          origin: state.capCampBound ? { x: 245, y: 422 } : { x: 195, y: 230 },
+          origin: state.capCampBound ? { x: 246, y: 444 } : { x: 195, y: 230 },
         }),
       );
       if (state.capCampBound && state.pdeAvailable) {
@@ -3049,10 +3690,11 @@ export class LacView implements ILevel {
           interaction.registerDropZone({
             id: 'target-cap-camp',
             element: this.capCampEl,
-            x: 245,
-            y: 422,
+            x: 246,
+            y: 444,
             hitRadius: 72,
             accepts: (id) => id === 'pde',
+            isCompatible: (id) => id === 'pde' && state.capCampBound && acInhibited,
           }),
         );
       }
@@ -3105,6 +3747,7 @@ export class LacView implements ILevel {
         interaction.registerDraggable({
           moleculeId: 'laci',
           element: this.laciEl,
+          pairedElement: this.laciBackEl,
           source: 'stage',
           discovered: true,
           label: 'LacI',
@@ -3159,9 +3802,9 @@ export class LacView implements ILevel {
       {
         id: 'clue-sigma',
         tag: 'Promotor',
-        shortText: 'Subunidade da RNApol',
+        shortText: 'RNApol precisa de guia',
         detailText:
-          'A RNApol central não reconhece o Promotor (P) sozinha. Associe-a ao Fator σ no citoplasma — a holoenzima RNApol-σ70 vai automaticamente ao Promotor (P).',
+          'A RNApol central não reconhece o Promotor (P) sozinha. Qual subunidade precisa se acoplar a ela no citoplasma para localizar o início do gene?',
         solved: activationCompleted || (state.rnapBound && state.rnapSigmaCrafted),
       },
     ];
@@ -3171,38 +3814,144 @@ export class LacView implements ILevel {
         {
           id: 'clue-shutdown-pde',
           tag: 'Controle Positivo (OFF)',
-          shortText: 'Desativar CAP-cAMP (PDE)',
+          shortText: 'CAP-cAMP ainda ativo',
           detailText:
-            'Arraste a Fosfodiesterase (PDE) até o Sítio CAP para hidrolisar cAMP → AMP e desmontar o ativador CAP-cAMP.',
+            'A glicose voltou, mas o complexo CAP-cAMP segue acelerando o operon. Qual enzima degrada o cAMP para desmontar esse ativador?',
           solved: !state.capCampBound,
         },
         {
           id: 'clue-shutdown-eiia',
           tag: 'Exclusão de Indutor',
-          shortText: 'Travar Canal (EIIA^Glc)',
+          shortText: 'Lactose ainda entrando',
           detailText:
-            'Arraste EIIA^Glc até o Canal de Lactose para bloquear fisicamente a permease LacY e dissipar a alolactose.',
+            'Enquanto o canal LacY continuar aberto, a lactose mantém o operon ligado. Qual proteína sinalizadora da glicose trava esse canal por dentro?',
           solved: !state.lactoseOpen,
         },
         {
           id: 'clue-shutdown-laci',
           tag: 'Controle Negativo (ON)',
-          shortText: 'Religar LacI ao Operador',
+          shortText: 'Operador ainda livre',
           detailText:
-            'Sem alolactose, LacI recupera sua conformação ativa. Encaixe-o no Operador (O) para desligar a transcrição.',
+            'Sem alolactose no citoplasma, o repressor LacI recuperou sua forma ativa. Onde ele precisa se encaixar para silenciar a transcrição?',
           solved: state.repressorBound,
         },
       );
     }
 
     this.context.bus.emit('clues:updated', { clues });
+    this.context.bus.emit('labnotes:objective', this.buildLabObjective(state));
+  }
+
+  private buildLabObjective(state: LacState) {
+    const activationCompleted =
+      state.cycleCompleted ||
+      state.phase === 'surge' ||
+      state.phase === 'challenge' ||
+      state.phase === 'stabilized' ||
+      state.phase === 'autonomous';
+
+    if (state.phase === 'glucose-intro') {
+      return {
+        phaseLabel: 'Introdução · Glicose',
+        title: 'Observar o consumo preferencial de glicose',
+        summary:
+          'A bactéria consome glicose primeiro enquanto mantém o operon lac desligado. Acompanhe a transição até a chegada da lactose.',
+        steps: [
+          { id: 'intro-glucose', label: 'Aguardar esgotamento da glicose externa', done: false },
+        ],
+      };
+    }
+
+    if (state.phase === 'crisis') {
+      return {
+        phaseLabel: 'Etapa 1 · Ativação',
+        title: 'Ligar o Operon lac em alta transcrição',
+        summary:
+          'Sem glicose e com lactose disponível, libere o bloqueio negativo e ative o controle positivo para produzir β-galactosidase.',
+        steps: [
+          {
+            id: 'obj-neg-off',
+            label: 'Liberar o Operador (O) removendo o repressor LacI',
+            done: !state.repressorBound,
+          },
+          {
+            id: 'obj-pos-on',
+            label: 'Ativar o Sítio CAP com o complexo CAP-cAMP',
+            done: state.capCampBound,
+          },
+          {
+            id: 'obj-rnap-on',
+            label: 'Posicionar a holoenzima RNApol-σ70 no Promotor (P)',
+            done: state.rnapBound && state.rnapSigmaCrafted,
+          },
+        ],
+      };
+    }
+
+    if (state.phase === 'surge') {
+      return {
+        phaseLabel: 'Etapa 2 · Desligamento',
+        title: 'Desligar o Operon lac com o retorno da glicose',
+        summary:
+          'A glicose voltou em excesso. Desative o acelerador positivo, bloqueie a entrada de lactose e restaure o repressor no DNA.',
+        steps: [
+          {
+            id: 'obj-pde',
+            label: 'Desmontar CAP-cAMP no Sítio CAP com PDE',
+            done: !state.capCampBound,
+          },
+          {
+            id: 'obj-eiia',
+            label: 'Travar o Canal de Lactose (Exclusão de Indutor)',
+            done: !state.lactoseOpen,
+          },
+          {
+            id: 'obj-laci-on',
+            label: 'Religar o repressor LacI ao Operador (O)',
+            done: state.repressorBound,
+          },
+        ],
+      };
+    }
+
+    if (state.phase === 'challenge') {
+      return {
+        phaseLabel: 'Desafio Final · Homeostase',
+        title: 'Sustentar a glicose na faixa ideal (35%–75%)',
+        summary:
+          'Alterne entre ligar e desligar o operon conforme a oferta de açúcares, mantendo a célula em equilíbrio por 40s sem setas de guia.',
+        steps: [
+          {
+            id: 'obj-cycle',
+            label: '1º ciclo completo (ativação + desligamento)',
+            done: activationCompleted,
+          },
+          {
+            id: 'obj-challenge',
+            label: 'Completar 40s na faixa ideal de glicose',
+            done: state.challengeCompleted,
+          },
+        ],
+      };
+    }
+
+    return {
+      phaseLabel: 'Concluído',
+      title: 'Homeostase do Operon lac dominada',
+      summary:
+        'A célula alternou com sucesso entre metabolismo de glicose e lactose, mantendo o equilíbrio energético.',
+      steps: [
+        { id: 'obj-done-1', label: 'Controle positivo e negativo calibrados', done: true },
+        { id: 'obj-done-2', label: 'Desafio de homeostase concluído', done: true },
+      ],
+    };
   }
 
   private syncControlStatusBar(state: LacState): void {
     const negValueEl = this.controlNegChipEl.querySelector('.control-chip__value');
     this.controlNegChipEl.dataset.state = state.repressorBound ? 'repressed' : 'induced';
     if (negValueEl) {
-      negValueEl.textContent = state.repressorBound ? 'BLOQUEANDO' : 'LIBERADO';
+      negValueEl.textContent = state.repressorBound ? 'BLOQ' : 'LIVRE';
     }
     if (this.lastNegBound !== null && this.lastNegBound !== state.repressorBound) {
       this.pulseControlChip(this.controlNegChipEl);
@@ -3230,7 +3979,7 @@ export class LacView implements ILevel {
     if (opValueEl) {
       opValueEl.textContent =
         state.transcriptionRate === 'HIGH'
-          ? 'MÁXIMO (100%)'
+          ? 'ON 100%'
           : state.transcriptionRate === 'BASAL'
             ? 'BASAL'
             : 'OFF';
@@ -3324,14 +4073,12 @@ export class LacView implements ILevel {
       this.zoneCapEl,
       this.zonePromoterEl,
       this.zoneOperatorEl,
-      this.exitLockBtnEl,
     ];
     for (const el of nudgeableEls) {
       el?.removeAttribute('data-nudge');
     }
 
     if (state.phase === 'stabilized' && state.challengeCompleted) {
-      this.exitLockBtnEl.dataset.nudge = 'true';
       this.nudgeGuideLayerEl?.setAttribute('hidden', 'true');
       this.context.bus.emit('clues:highlight', { clueId: null });
       return;
@@ -3395,19 +4142,12 @@ export class LacView implements ILevel {
 
   private updateBottomStatusBar(state: LacState, nudge: BiologicalNudge | null): void {
     if (!this.bottomStatusEl) return;
-    const mainText = this.getHudStatusText(state);
-    let actionText = nudge?.objectiveText ?? '';
     if (state.phase === 'challenge') {
-      const remainingSec = Math.max(
-        0,
-        Math.ceil((state.challengeTargetMs - state.challengeElapsedMs) / 1000),
-      );
-      actionText =
-        state.intracellularGlucose >= IDEAL_GLUCOSE_MIN &&
-        state.intracellularGlucose <= IDEAL_GLUCOSE_MAX
-          ? `Faltam ${remainingSec}s na faixa ideal`
-          : 'Ajuste os controles pelo meio externo';
+      this.bottomStatusEl.hidden = true;
+      return;
     }
+    const mainText = this.getHudStatusText(state);
+    const actionText = nudge?.objectiveText ?? '';
 
     this.bottomStatusEl.hidden = false;
     this.bottomStatusEl.dataset.severity = this.getHudSeverity(state);
@@ -3457,8 +4197,6 @@ export class LacView implements ILevel {
         return this.zonePromoterEl;
       case 'zone-operator':
         return this.zoneOperatorEl;
-      case 'cta-exit-lock':
-        return this.exitLockBtnEl;
       default:
         return null;
     }
@@ -3470,9 +4208,9 @@ export class LacView implements ILevel {
   ): { x: number; y: number } | null {
     switch (id) {
       case 'ext-lactose':
-        return { x: 220, y: 48 };
+        return { x: 196, y: 70 };
       case 'ext-glucose':
-        return { x: 995, y: 52 };
+        return { x: 1004, y: 70 };
       case 'channel-lactose':
         return { x: 340, y: 102 };
       case 'channel-glucose':
@@ -3497,13 +4235,13 @@ export class LacView implements ILevel {
         return { x: 485, y: 178 };
       case 'laci':
       case 'target-laci':
-        return state.repressorBound ? { x: 570, y: 412 } : { x: 610, y: 236 };
+        return state.repressorBound ? { x: 548, y: 454 } : { x: 610, y: 236 };
       case 'zone-cap':
-        return { x: 245, y: 445 };
+        return { x: 246, y: 464 };
       case 'zone-promoter':
-        return { x: 415, y: 445 };
+        return { x: 424, y: 464 };
       case 'zone-operator':
-        return { x: 570, y: 445 };
+        return { x: 562, y: 464 };
       default:
         return null;
     }
@@ -3593,12 +4331,18 @@ export class LacView implements ILevel {
     this.travelTimers.clear();
   }
 
-  private cancelNodeAnimation(el: SVGGElement): void {
+  private cancelNodeAnimation(el: SVGGElement, includePaired = true): void {
     const anim = this.nodeAnimations.get(el);
     if (anim) {
       anim.onfinish = null;
       anim.cancel();
       this.nodeAnimations.delete(el);
+    }
+    if (includePaired) {
+      const paired = this.pairedBackNodes.get(el);
+      if (paired) {
+        this.cancelNodeAnimation(paired, false);
+      }
     }
   }
 
@@ -3609,11 +4353,18 @@ export class LacView implements ILevel {
   }
 
   private setNodePosition(el: SVGGElement, x: number, y: number, rotateDeg = 0): void {
-    el.removeAttribute('transform');
-    el.style.transform =
+    const transform =
       rotateDeg !== 0
         ? `translate(${x}px, ${y}px) rotate(${rotateDeg}deg)`
         : `translate(${x}px, ${y}px)`;
+    el.removeAttribute('transform');
+    el.style.transform = transform;
+
+    const paired = this.pairedBackNodes.get(el);
+    if (paired) {
+      paired.removeAttribute('transform');
+      paired.style.transform = transform;
+    }
   }
 
   private glideNodeFromTo(
@@ -3636,8 +4387,10 @@ export class LacView implements ILevel {
         : `translate(${to.x}px, ${to.y}px)`;
 
     this.setNodePosition(el, to.x, to.y, toRotate);
+    const paired = this.pairedBackNodes.get(el);
     if (to.opacity !== undefined) {
       el.style.opacity = String(to.opacity);
+      if (paired) paired.style.opacity = String(to.opacity);
     }
 
     if (typeof el.animate !== 'function') {
@@ -3653,11 +4406,24 @@ export class LacView implements ILevel {
           ]
         : [{ transform: fromTransform }, { transform: toTransform }];
 
-    const anim = el.animate(keyframes, {
+    const timing: KeyframeAnimationOptions = {
       duration: durationMs,
       easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-    });
+    };
+
+    const anim = el.animate(keyframes, timing);
     this.nodeAnimations.set(el, anim);
+
+    if (paired && typeof paired.animate === 'function') {
+      const pairedAnim = paired.animate(keyframes, timing);
+      this.nodeAnimations.set(paired, pairedAnim);
+      pairedAnim.onfinish = () => {
+        if (this.nodeAnimations.get(paired) === pairedAnim) {
+          this.nodeAnimations.delete(paired);
+        }
+      };
+    }
+
     anim.onfinish = () => {
       if (this.nodeAnimations.get(el) === anim) {
         this.nodeAnimations.delete(el);
@@ -3668,14 +4434,19 @@ export class LacView implements ILevel {
 
   private applyRnapTranscriptionVisual(state: LacState): void {
     const rnapSigmaVisual = this.rnapSigmaEl.querySelector('.mol-visual');
+    const rnapSigmaBackVisual = this.rnapSigmaBackEl.querySelector('.mol-visual');
     rnapSigmaVisual?.classList.remove('rnap-glide-basal', 'rnap-glide-high');
+    rnapSigmaBackVisual?.classList.remove('rnap-glide-basal', 'rnap-glide-high');
 
     if (state.rnapSigmaCrafted && state.rnapBound && !this.isBumpingRnap) {
       rnapSigmaVisual?.classList.remove('brownian');
+      rnapSigmaBackVisual?.classList.remove('brownian');
       if (state.transcriptionRate === 'BASAL') {
         rnapSigmaVisual?.classList.add('rnap-glide-basal');
+        rnapSigmaBackVisual?.classList.add('rnap-glide-basal');
       } else if (state.transcriptionRate === 'HIGH') {
         rnapSigmaVisual?.classList.add('rnap-glide-high');
+        rnapSigmaBackVisual?.classList.add('rnap-glide-high');
       }
     }
 
@@ -3704,24 +4475,33 @@ export class LacView implements ILevel {
     this.isBumpingRnap = true;
     this.isTravelingRnap = false;
     const targetEl = this.engine?.getState().rnapSigmaCrafted ? this.rnapSigmaEl : this.rnapEl;
+    const pairedEl = this.pairedBackNodes.get(targetEl);
     const visual = targetEl.querySelector('.mol-visual');
+    const pairedVisual = pairedEl?.querySelector('.mol-visual') ?? null;
     const laciVisual = this.laciEl.querySelector('.mol-visual');
+    const laciBackVisual = this.laciBackEl.querySelector('.mol-visual');
     visual?.classList.remove('brownian', 'is-bumping', 'rnap-glide-basal', 'rnap-glide-high');
+    pairedVisual?.classList.remove('brownian', 'is-bumping', 'rnap-glide-basal', 'rnap-glide-high');
     laciVisual?.classList.remove('is-recoiling');
+    laciBackVisual?.classList.remove('is-recoiling');
 
     // Fase 1: RNApol navega de forma visível até o Promotor (P)
-    this.glideNodeFromTo(targetEl, { x: 755, y: 210 }, { x: 415, y: 430 }, 700, () => {
+    this.glideNodeFromTo(targetEl, { x: 755, y: 210 }, { x: 432, y: 442 }, 700, () => {
       if (!this.isBumpingRnap) return;
       // Fase 2: Colisão física com o LacI + recuo
       void targetEl.getBoundingClientRect();
       visual?.classList.add('is-bumping');
+      pairedVisual?.classList.add('is-bumping');
       laciVisual?.classList.add('is-recoiling');
+      laciBackVisual?.classList.add('is-recoiling');
 
       this.bumpTimer = this.scheduleTravelTimer(() => {
         visual?.classList.remove('is-bumping');
+        pairedVisual?.classList.remove('is-bumping');
         laciVisual?.classList.remove('is-recoiling');
+        laciBackVisual?.classList.remove('is-recoiling');
         // Fase 3: Desacoplamento / retorno suave para o citoplasma
-        this.glideNodeFromTo(targetEl, { x: 415, y: 430 }, { x: 755, y: 210 }, 800, () => {
+        this.glideNodeFromTo(targetEl, { x: 432, y: 442 }, { x: 755, y: 210 }, 800, () => {
           this.isBumpingRnap = false;
           this.bumpTimer = null;
           if (this.engine) {
@@ -3761,6 +4541,214 @@ export class LacView implements ILevel {
     }, 520);
   }
 
+  private triggerDidacticRecoil(moleculeId: MoleculeId, targetZoneId: string): void {
+    const state = this.engine?.getState();
+    if (!state) return;
+
+    const moleculeMap: Record<
+      string,
+      { el: SVGGElement; origin: { x: number; y: number } }
+    > = {
+      cap: { el: this.capEl, origin: { x: 165, y: 225 } },
+      camp: { el: this.campEl, origin: { x: 990, y: 220 } },
+      'cap-camp': {
+        el: this.capCampEl,
+        origin: state.capCampBound ? { x: 246, y: 444 } : { x: 195, y: 230 },
+      },
+      rnap: { el: this.rnapEl, origin: { x: 755, y: 210 } },
+      'rnap-sigma': {
+        el: this.rnapSigmaEl,
+        origin: state.rnapBound ? { x: 432, y: 442 } : { x: 755, y: 210 },
+      },
+      sigma: { el: this.sigmaEl, origin: { x: 650, y: 165 } },
+      allolactose: { el: this.allolactoseEl, origin: { x: 370, y: 255 } },
+      pde: { el: this.pdeEl, origin: { x: 125, y: 340 } },
+      eiia: { el: this.eiiaEl, origin: { x: 485, y: 178 } },
+      laci: {
+        el: this.laciEl,
+        origin: state.repressorBound ? { x: 548, y: 454 } : { x: 610, y: 236 },
+      },
+      'ext-lactose': { el: this.extLactoseEl, origin: { x: 196, y: 70 } },
+      'ext-glucose': { el: this.extGlucoseEl, origin: { x: 1004, y: 70 } },
+    };
+
+    const zoneMap: Record<string, { x: number; y: number; zoneEl?: SVGGElement }> = {
+      'zone-cap': { x: 246, y: 464, zoneEl: this.zoneCapEl },
+      'zone-promoter': { x: 424, y: 464, zoneEl: this.zonePromoterEl },
+      'zone-operator': { x: 562, y: 464, zoneEl: this.zoneOperatorEl },
+      'channel-lactose': { x: 340, y: 102, zoneEl: this.lactoseGateEl },
+      'channel-glucose': { x: 860, y: 102, zoneEl: this.glucoseGateEl },
+      'target-laci': {
+        x: state.repressorBound ? 548 : 610,
+        y: state.repressorBound ? 454 : 236,
+        zoneEl: this.laciEl,
+      },
+      'target-cap-camp': { x: 246, y: 444, zoneEl: this.capCampEl },
+      'stage-craft-cap': { x: 165, y: 225, zoneEl: this.capEl },
+      'stage-craft-camp': { x: 990, y: 220, zoneEl: this.campEl },
+      'stage-craft-rnap': { x: 755, y: 210, zoneEl: this.rnapEl },
+      'stage-craft-sigma': { x: 650, y: 165, zoneEl: this.sigmaEl },
+      'pool-craft-cap': { x: 165, y: 225, zoneEl: this.capEl },
+      'pool-craft-camp': { x: 990, y: 220, zoneEl: this.campEl },
+    };
+
+    const mol = moleculeMap[moleculeId];
+    const target = zoneMap[targetZoneId];
+    if (!target) return;
+
+    this.spawnRecoilImpactRing(target.x, target.y);
+    if (target.zoneEl) {
+      target.zoneEl.classList.remove('is-zone-rejected');
+      void target.zoneEl.getBoundingClientRect();
+      target.zoneEl.classList.add('is-zone-rejected');
+      window.setTimeout(() => {
+        target.zoneEl?.classList.remove('is-zone-rejected');
+      }, 380);
+    }
+
+    if (!mol) return;
+    const { el, origin } = mol;
+    const reducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion || typeof el.animate !== 'function') {
+      return;
+    }
+
+    this.cancelNodeAnimation(el);
+    const paired = this.pairedBackNodes.get(el);
+    const visual = el.querySelector('.mol-visual');
+    const pairedVisual = paired?.querySelector('.mol-visual') ?? null;
+    const hadBrownian = visual?.classList.contains('brownian') ?? false;
+    visual?.classList.remove('brownian');
+    pairedVisual?.classList.remove('brownian');
+
+    const dx = target.x - origin.x;
+    const dy = target.y - origin.y;
+    const dist = Math.max(1, Math.hypot(dx, dy));
+    const impactPt = {
+      x: origin.x + dx * 0.8,
+      y: origin.y + dy * 0.8,
+    };
+    const overshootPt = {
+      x: origin.x - (dx / dist) * 14,
+      y: origin.y - (dy / dist) * 14,
+    };
+    const bouncePt = {
+      x: origin.x + (dx / dist) * 6,
+      y: origin.y + (dy / dist) * 6,
+    };
+
+    const recoilKeyframes: Keyframe[] = [
+      { transform: `translate(${impactPt.x.toFixed(1)}px, ${impactPt.y.toFixed(1)}px) scale(0.95)`, offset: 0 },
+      { transform: `translate(${((impactPt.x + origin.x) * 0.5).toFixed(1)}px, ${((impactPt.y + origin.y) * 0.5).toFixed(1)}px) rotate(-9deg)`, offset: 0.25 },
+      { transform: `translate(${overshootPt.x.toFixed(1)}px, ${overshootPt.y.toFixed(1)}px) rotate(5deg)`, offset: 0.55 },
+      { transform: `translate(${bouncePt.x.toFixed(1)}px, ${bouncePt.y.toFixed(1)}px) rotate(-2deg)`, offset: 0.8 },
+      { transform: `translate(${origin.x.toFixed(1)}px, ${origin.y.toFixed(1)}px) rotate(0deg)`, offset: 1 },
+    ];
+    const recoilTiming: KeyframeAnimationOptions = {
+      duration: 480,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    };
+
+    const anim = el.animate(recoilKeyframes, recoilTiming);
+    this.nodeAnimations.set(el, anim);
+
+    if (paired && typeof paired.animate === 'function') {
+      const pairedAnim = paired.animate(recoilKeyframes, recoilTiming);
+      this.nodeAnimations.set(paired, pairedAnim);
+      pairedAnim.onfinish = () => {
+        if (this.nodeAnimations.get(paired) === pairedAnim) {
+          this.nodeAnimations.delete(paired);
+        }
+      };
+    }
+
+    anim.onfinish = () => {
+      if (this.nodeAnimations.get(el) === anim) {
+        this.nodeAnimations.delete(el);
+      }
+      this.setNodePosition(el, origin.x, origin.y);
+      if (hadBrownian && visual) {
+        visual.classList.add('brownian');
+        pairedVisual?.classList.add('brownian');
+      }
+    };
+  }
+
+  private spawnRecoilImpactRing(x: number, y: number): void {
+    if (!this.stageRootEl) return;
+    const ring = document.createElementNS(SVG_NS, 'circle');
+    ring.setAttribute('class', 'recoil-impact-ring');
+    ring.setAttribute('cx', String(x));
+    ring.setAttribute('cy', String(y));
+    ring.setAttribute('r', '18');
+    ring.setAttribute('pointer-events', 'none');
+    this.stageRootEl.appendChild(ring);
+    window.setTimeout(() => {
+      ring.remove();
+    }, 460);
+  }
+
+  private triggerSpawnPing(
+    molEl: SVGGElement,
+    x: number,
+    y: number,
+    color: string,
+    delayMs = 0,
+  ): void {
+    const run = (): void => {
+      if (!this.stageRootEl || !this.context) return;
+      if (molEl.style.display === 'none') return;
+
+      const group = document.createElementNS(SVG_NS, 'g');
+      group.setAttribute('transform', `translate(${x}, ${y})`);
+      group.setAttribute('pointer-events', 'none');
+
+      const ringA = document.createElementNS(SVG_NS, 'circle');
+      ringA.setAttribute('class', 'spawn-ping-ring');
+      ringA.setAttribute('r', '26');
+      ringA.setAttribute('stroke', color);
+
+      const ringB = document.createElementNS(SVG_NS, 'circle');
+      ringB.setAttribute('class', 'spawn-ping-ring spawn-ping-ring--delayed');
+      ringB.setAttribute('r', '26');
+      ringB.setAttribute('stroke', color);
+
+      group.append(ringA, ringB);
+      this.stageRootEl.appendChild(group);
+      this.spawnBurstParticles(x, y, color);
+
+      const visual = molEl.querySelector('.mol-visual');
+      const hadBrownian = visual?.classList.contains('brownian') ?? false;
+      visual?.classList.remove('brownian');
+      visual?.classList.remove('is-spawning');
+      void molEl.getBoundingClientRect();
+      visual?.classList.add('is-spawning');
+
+      this.context.bus.emit('audio:spawn-ping', {
+        moleculeId: molEl.id === 'mol-pde' ? 'pde' : 'eiia',
+      });
+
+      this.scheduleTravelTimer(() => {
+        visual?.classList.remove('is-spawning');
+        if (hadBrownian && molEl.dataset.state !== 'bound') {
+          visual?.classList.add('brownian');
+        }
+      }, 620);
+
+      this.scheduleTravelTimer(() => {
+        group.remove();
+      }, 960);
+    };
+
+    if (delayMs > 0) {
+      this.scheduleTravelTimer(run, delayMs);
+    } else {
+      run();
+    }
+  }
+
   private clearCountdownTimers(): void {
     for (const id of this.countdownTimers) {
       window.clearTimeout(id);
@@ -3787,10 +4775,25 @@ export class LacView implements ILevel {
 
   private spawnReactionCallout(eventCode: string): void {
     const spec = LAC_REACTION_CALLOUTS[eventCode];
-    if (!spec || !this.stageRootEl) return;
+    if (!spec) return;
+    this.spawnCustomStageCallout({
+      label: spec.label,
+      x: spec.x,
+      y: Math.max(90, spec.y),
+      tone: spec.tone,
+    });
+  }
+
+  private spawnCustomStageCallout(spec: {
+    label: string;
+    x: number;
+    y: number;
+    tone: ConceptBannerTone | 'info';
+  }): void {
+    if (!this.stageRootEl) return;
 
     const x = Math.max(130, Math.min(1070, spec.x));
-    const y = Math.max(90, Math.min(620, spec.y));
+    const y = Math.max(54, Math.min(620, spec.y));
     const pillW = Math.max(138, Math.min(280, spec.label.length * 8.2 + 28));
     const pillH = 30;
 
@@ -3836,8 +4839,8 @@ export class LacView implements ILevel {
     this.dismissFeedbackToast(true);
     this.isCountdownGateActive = true;
     this.context?.bus.emit('audio:stage-clear', { stage: 1 });
-    this.spawnBurstParticles(415, 415, 'var(--status-ok)');
-    this.spawnBurstParticles(570, 412, 'var(--small-molecule)');
+    this.spawnBurstParticles(432, 442, 'var(--status-ok)');
+    this.spawnBurstParticles(548, 454, 'var(--small-molecule)');
 
     if (this.countdownOverlayEl) {
       this.countdownOverlayEl.hidden = false;
@@ -3870,8 +4873,8 @@ export class LacView implements ILevel {
     this.dismissFeedbackToast(true);
     this.isCountdownGateActive = true;
     this.context?.bus.emit('audio:boss-alert', { bossId: 'mutant-42' });
-    this.spawnBurstParticles(570, 412, 'var(--repressor-color)');
-    this.spawnBurstParticles(415, 432, 'var(--dna-operator)');
+    this.spawnBurstParticles(548, 454, 'var(--repressor-color)');
+    this.spawnBurstParticles(432, 442, 'var(--dna-operator)');
 
     if (this.countdownOverlayEl) {
       this.countdownOverlayEl.hidden = false;
@@ -3896,16 +4899,6 @@ export class LacView implements ILevel {
       onComplete();
     }, 2600);
     this.countdownTimers.add(doneTimer);
-  }
-
-  private presentBannerWithCountdown(eventCode: string, goLabel: string): void {
-    this.isCountdownGateActive = true;
-    const shown = this.showConceptBanner(eventCode, () => {
-      this.startCountdownSequence(goLabel);
-    });
-    if (!shown) {
-      this.startCountdownSequence(goLabel);
-    }
   }
 
   private startCountdownSequence(goLabel: string): void {
@@ -3964,15 +4957,18 @@ export class LacView implements ILevel {
     this.conceptBannerRemainingMs = 0;
     this.conceptBannerEl.dataset.paused = 'false';
     this.conceptBannerEl.dataset.visible = 'false';
+    this.conceptBannerBackdropEl.dataset.visible = 'false';
     if (immediate) {
       this.conceptBannerEl.dataset.exiting = 'false';
       this.conceptBannerEl.hidden = true;
+      this.conceptBannerBackdropEl.hidden = true;
       onDismiss?.();
     } else {
       this.conceptBannerEl.dataset.exiting = 'true';
       this.conceptBannerHideTimer = window.setTimeout(() => {
         this.conceptBannerEl.dataset.exiting = 'false';
         this.conceptBannerEl.hidden = true;
+        this.conceptBannerBackdropEl.hidden = true;
         onDismiss?.();
       }, 280);
     }
@@ -4012,7 +5008,8 @@ export class LacView implements ILevel {
     this.dismissFeedbackToast(true);
     this.dismissConceptBanner(true, true);
 
-    const totalMs = isCenterBanner ? 4500 : 2900;
+    const totalMs = isCenterBanner ? 6500 : 2900;
+    const isPersistentIntro = eventCode === 'DIAUXIC_INTRO';
     this.conceptBannerOnDismiss = onDismiss ?? null;
     this.conceptBannerPaused = false;
     this.conceptBannerRemainingMs = totalMs;
@@ -4020,39 +5017,59 @@ export class LacView implements ILevel {
     this.conceptBannerEl.style.setProperty('--banner-duration', `${totalMs}ms`);
     this.conceptBannerEl.dataset.tone = spec.tone;
     this.conceptBannerEl.dataset.placement = isCenterBanner ? 'center' : 'corner';
+    this.conceptBannerEl.dataset.persistent = isPersistentIntro ? 'true' : 'false';
     this.conceptBannerEl.dataset.exiting = 'false';
     this.conceptBannerEl.dataset.paused = 'false';
     this.conceptBannerEl.innerHTML = `
       <div class="concept-banner__actions">
-        <button type="button" class="concept-banner__pause" aria-pressed="false" aria-label="Pausar contagem do aviso" title="Pausar / Retomar">
+        ${
+          isPersistentIntro
+            ? ''
+            : `<button type="button" class="concept-banner__pause" aria-pressed="false" aria-label="Pausar contagem do aviso" title="Pausar / Retomar">
           <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true">
             <rect x="3" y="2.5" width="3.5" height="11" rx="1" />
             <rect x="9.5" y="2.5" width="3.5" height="11" rx="1" />
           </svg>
-        </button>
+        </button>`
+        }
         <button type="button" class="concept-banner__close" aria-label="Fechar aviso" title="Fechar">&times;</button>
       </div>
       <span class="concept-banner__eyebrow">${spec.eyebrow}</span>
       <strong class="concept-banner__title">${spec.title}</strong>
       <span class="concept-banner__subtitle">${spec.subtitle}</span>
-      <span class="concept-banner__timer" aria-hidden="true"></span>
+      ${isPersistentIntro ? '' : '<span class="concept-banner__timer" aria-hidden="true"></span>'}
     `;
-    const pauseBtn = this.conceptBannerEl.querySelector('.concept-banner__pause') as HTMLButtonElement;
+    const pauseBtn = this.conceptBannerEl.querySelector('.concept-banner__pause') as HTMLButtonElement | null;
     const closeBtn = this.conceptBannerEl.querySelector('.concept-banner__close') as HTMLButtonElement;
-    pauseBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.toggleConceptBannerPause(pauseBtn);
-    });
+    if (pauseBtn) {
+      pauseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.toggleConceptBannerPause(pauseBtn);
+      });
+    }
     closeBtn.addEventListener('click', () => this.dismissConceptBanner());
+
+    if (isCenterBanner) {
+      this.conceptBannerBackdropEl.dataset.visible = 'false';
+      this.conceptBannerBackdropEl.hidden = false;
+    } else {
+      this.conceptBannerBackdropEl.dataset.visible = 'false';
+      this.conceptBannerBackdropEl.hidden = true;
+    }
 
     this.conceptBannerEl.dataset.visible = 'false';
     this.conceptBannerEl.hidden = false;
     void this.conceptBannerEl.offsetWidth;
+    if (isCenterBanner) {
+      this.conceptBannerBackdropEl.dataset.visible = 'true';
+    }
     this.conceptBannerEl.dataset.visible = 'true';
 
-    this.conceptBannerTimer = window.setTimeout(() => {
-      this.dismissConceptBanner();
-    }, totalMs);
+    if (!isPersistentIntro) {
+      this.conceptBannerTimer = window.setTimeout(() => {
+        this.dismissConceptBanner();
+      }, totalMs);
+    }
     return true;
   }
 
@@ -4096,11 +5113,17 @@ export class LacView implements ILevel {
 
   private triggerSnapAnimation(targetEl: SVGGElement): void {
     const visual = targetEl.querySelector('.mol-visual');
+    const pairedVisual = this.pairedBackNodes.get(targetEl)?.querySelector('.mol-visual') ?? null;
     if (!visual) return;
     visual.classList.remove('is-snapping');
+    pairedVisual?.classList.remove('is-snapping');
     void targetEl.getBoundingClientRect();
     visual.classList.add('is-snapping');
-    window.setTimeout(() => visual.classList.remove('is-snapping'), 460);
+    pairedVisual?.classList.add('is-snapping');
+    window.setTimeout(() => {
+      visual.classList.remove('is-snapping');
+      pairedVisual?.classList.remove('is-snapping');
+    }, 460);
   }
 
   private showMoleculeFocusPopup(spec: MoleculeSpec): void {
@@ -4117,7 +5140,7 @@ export class LacView implements ILevel {
       <p class="focus-popup__detail">${spec.manualEntry}</p>
       <div class="focus-popup__footer">
         <button type="button" class="btn-primary focus-popup__ok">${
-          this.pendingFlySpec ? 'Registrar no Notebook' : 'Entendi'
+          this.pendingFlySpec ? 'Registrar no Lab Notes' : 'Entendi'
         }</button>
       </div>
     `;
@@ -4259,19 +5282,19 @@ export class LacView implements ILevel {
   private getThumbnailSvg(id: string): string {
     switch (id) {
       case 'laci':
-        return `<svg viewBox="-64 -48 118 116"><path d="M -56 2 C -56 -34, 38 -38, 38 -20 L 38 -11 L 20 2 L 38 15 L 38 22 L 20 22 L 0 54 L -20 22 L -52 22 Z" fill="var(--repressor-color)" stroke="#fda4af" stroke-width="3" /></svg>`;
+        return `<svg viewBox="-64 -48 128 104"><path d="M -54 4 C -56 -24, -40 -38, -28 -38 L -18 -22 L -8 -38 C 18 -40, 52 -28, 52 4 L 52 26 C 52 34, 30 34, 26 26 L 22 12 C 18 2, -20 2, -24 12 L -28 26 C -32 34, -54 34, -54 24 Z" fill="var(--repressor-color)" stroke="#fda4af" stroke-width="2.6" /></svg>`;
       case 'rnap':
-        return `<svg viewBox="-52 -42 104 78"><path d="M -42 -10 C -42 -34, 42 -34, 42 -10 L 38 14 C 18 22, -18 22, -38 14 Z" fill="var(--enzyme-core)" stroke="#a5b4fc" stroke-width="3" /></svg>`;
+        return `<svg viewBox="-52 -42 104 78"><path d="M -42 -10 C -42 -34, 42 -34, 42 -10 C 44 12, 24 22, 0 20 C -24 22, -44 12, -42 -10 Z" fill="var(--enzyme-core)" stroke="#a5b4fc" stroke-width="3" /></svg>`;
       case 'sigma':
-        return `<svg viewBox="-30 -30 60 60"><path d="M -20 -12 C -20 -22, 20 -22, 20 -12 L 16 8 L 12 8 L 12 22 L -12 22 L -12 8 L -16 8 Z" fill="#a855f7" stroke="#e9d5ff" stroke-width="2.4" /></svg>`;
+        return `<svg viewBox="-38 -30 76 64"><path d="M -28 -10 C -24 -22, 24 -22, 28 -10 C 30 4, 26 18, 18 22 C 10 24, 6 14, 0 14 C -6 14, -10 24, -18 22 C -26 18, -30 4, -28 -10 Z" fill="#a855f7" stroke="#e9d5ff" stroke-width="2.4" /></svg>`;
       case 'rnap-sigma':
-        return `<svg viewBox="-56 -46 112 96"><path d="M -46 -14 C -46 -38, 46 -38, 46 -14 L 42 14 L 30 14 L 30 38 L -30 38 L -30 14 L -42 14 Z" fill="var(--enzyme-core)" stroke="#a5b4fc" stroke-width="3" /><path d="M -24 12 L 24 12 L 24 38 L -24 38 Z" fill="#a855f7" stroke="#e9d5ff" stroke-width="2" /></svg>`;
+        return `<svg viewBox="-56 -46 112 96"><path d="M -48 -12 C -48 -38, 48 -38, 48 -12 C 50 8, 44 26, 34 32 C 24 38, 18 26, 14 14 C 6 8, -6 8, -14 14 C -18 26, -24 38, -34 32 C -44 26, -50 8, -48 -12 Z" fill="var(--enzyme-core)" stroke="#a5b4fc" stroke-width="3" /><path d="M -34 6 C -22 -2, 22 -2, 34 6 C 36 18, 32 28, 24 30 C 16 32, 12 20, 0 20 C -12 20, -16 32, -24 30 C -32 28, -36 18, -34 6 Z" fill="#a855f7" stroke="#e9d5ff" stroke-width="2" /></svg>`;
       case 'cap':
-        return `<svg viewBox="-44 -40 88 80"><path d="M -32 -16 C -32 -30, 32 -30, 32 -16 L 28 16 C 14 24, -14 24, -28 16 Z" fill="var(--activator-color)" stroke="#6ee7b7" stroke-width="3" /></svg>`;
+        return `<svg viewBox="-44 -40 88 80"><path d="M -32 -16 C -32 -30, 32 -30, 32 -16 C 34 12, 16 22, 0 20 C -16 22, -34 12, -32 -16 Z" fill="var(--activator-color)" stroke="#6ee7b7" stroke-width="3" /></svg>`;
       case 'camp':
         return `<svg viewBox="-32 -32 64 64"><circle r="22" fill="var(--small-molecule)" stroke="#fef3c7" stroke-width="2.5" /><circle r="14" fill="none" stroke="#92400e" stroke-width="2" stroke-dasharray="4 3" /></svg>`;
       case 'cap-camp':
-        return `<svg viewBox="-48 -44 96 80"><path d="M -36 -22 C -28 -36, 28 -36, 36 -22 L 30 12 L 25 12 A 25 25 0 0 1 -25 12 L -30 12 Z" fill="var(--activator-color)" stroke="#a7f3d0" stroke-width="3" /><circle cx="-18" cy="-22" r="7" fill="var(--small-molecule)" /><circle cx="18" cy="-22" r="7" fill="var(--small-molecule)" /></svg>`;
+        return `<svg viewBox="-48 -44 96 86"><path d="M -38 -20 C -28 -36, 28 -36, 38 -20 C 42 -2, 38 18, 30 26 C 22 32, 16 24, 16 12 C 12 2, -12 2, -16 12 C -16 24, -22 32, -30 26 C -38 18, -42 -2, -38 -20 Z" fill="var(--activator-color)" stroke="#a7f3d0" stroke-width="3" /><circle cx="-18" cy="-22" r="7" fill="var(--small-molecule)" /><circle cx="18" cy="-22" r="7" fill="var(--small-molecule)" /></svg>`;
       case 'pde':
         return `<svg viewBox="-34 -34 68 68"><path d="M 22 -9 L 3 0 L 22 9 A 24 24 0 1 1 22 -9 Z" fill="#0d9488" stroke="#5eead4" stroke-width="2.5" /></svg>`;
       case 'eiia':
@@ -4362,8 +5385,626 @@ export class LacView implements ILevel {
     this.mutationBackdropEl.hidden = true;
   }
 
+  private openGameOverModal(): void {
+    if (!this.gameOverBackdropEl || !this.context) return;
+    const telemetry = this.context.assessment.getLevelTelemetry(LAC_LEVEL_ID);
+    const attempt = telemetry?.attempts ?? 1;
+    const badgeEl = this.gameOverBackdropEl.querySelector('.gameover-modal__badge');
+    const retryBtn = this.gameOverBackdropEl.querySelector('[data-action="retry-attempt"]');
+    if (badgeEl) {
+      badgeEl.textContent = `0 / 3 VIDAS · TENTATIVA #${attempt}`;
+    }
+    if (retryBtn) {
+      retryBtn.textContent = `Tentar Novamente (Tentativa #${attempt + 1})`;
+    }
+    this.dismissConceptBanner(true, true);
+    this.dismissFeedbackToast(true);
+    this.gameOverBackdropEl.hidden = false;
+    this.gameOverBackdropEl.dataset.open = 'true';
+  }
+
+  private closeGameOverModal(): void {
+    if (!this.gameOverBackdropEl) return;
+    this.gameOverBackdropEl.dataset.open = 'false';
+    this.gameOverBackdropEl.hidden = true;
+  }
+
+  private restartForNewAttempt(): void {
+    if (!this.context) return;
+    this.context.assessment.startNewAttempt(LAC_LEVEL_ID);
+    this.closeGameOverModal();
+    this.closeVictoryModal();
+    this.closeShareResultModal();
+    this.reset();
+  }
+
+  private openVictoryModal(): void {
+    if (!this.victoryBackdropEl || !this.context) return;
+    const assessment = this.context.assessment;
+    const report = assessment.buildLevelVictoryReport(LAC_LEVEL_ID);
+    const b = report.breakdown;
+    const card = this.victoryBackdropEl.querySelector('.victory-modal') as HTMLElement | null;
+    if (!card) return;
+
+    const baseScore = b.crisisResolution + b.experimentalPrecision + b.manualAutonomy;
+    const timeLabel = this.formatDurationMs(report.elapsedMs);
+    const attemptLabel =
+      report.attempts <= 1
+        ? 'Concluído na 1ª tentativa'
+        : `Concluído na ${report.attempts}ª tentativa`;
+
+    const errorsHtml =
+      report.errors.length === 0
+        ? `<div class="victory-errors__empty">✓ Nenhum erro registrado — execução limpa do início ao fim!</div>`
+        : `<ul class="victory-error-list">
+            ${report.errors
+              .map((err) => {
+                const kind =
+                  err.source === 'final-test'
+                    ? 'final-test'
+                    : err.shieldAbsorbed
+                      ? 'shield'
+                      : 'penalty';
+                const badgeText =
+                  err.source === 'final-test'
+                    ? 'Teste Final'
+                    : err.shieldAbsorbed
+                      ? 'Escudo absorveu'
+                      : `-${err.pointsLost} pts · -1 ❤`;
+                return `
+                  <li class="victory-error-item">
+                    <div class="victory-error-item__head">
+                      <strong class="victory-error-item__title">${this.escapeHtml(err.title)}</strong>
+                      <span class="victory-error-item__badge" data-kind="${kind}">${badgeText}</span>
+                    </div>
+                    <p class="victory-error-item__detail">${this.escapeHtml(err.detail)}</p>
+                  </li>
+                `;
+              })
+              .join('')}
+          </ul>`;
+
+    card.dataset.medal = report.medal;
+    card.dataset.hasMore = 'false';
+    card.innerHTML = `
+      <button type="button" class="victory-modal__close" data-victory-action="dismiss" aria-label="Fechar diagnóstico e observar célula automática" title="Fechar e observar célula automática">&times;</button>
+      <div class="modal-scroll-body">
+        <div class="victory-modal__head">
+          <div class="victory-medal" data-medal="${report.medal}" aria-hidden="true">
+            ${this.renderVictoryMedalSvg(report.medal)}
+          </div>
+          <div class="victory-modal__titles">
+            <span class="victory-modal__eyebrow">Nível 1 Concluído · Operon lac</span>
+            <h2 class="victory-modal__title" id="victory-title">${report.medalLabel}</h2>
+            <div class="victory-modal__meta">
+              <span class="victory-meta-chip">${attemptLabel}</span>
+              <span class="victory-meta-chip">Tempo: ${timeLabel}</span>
+              <span class="victory-meta-chip">${report.livesRemaining}/3 vidas</span>
+            </div>
+          </div>
+          <div class="victory-score-hero">
+            <strong class="victory-score-hero__val">${b.total}</strong>
+            <span class="victory-score-hero__max">/ 100 pts</span>
+          </div>
+        </div>
+
+        <p class="victory-score-sub">
+          Simulação na célula: <strong>${baseScore}/80 pts</strong> · Bônus Teste Final: <strong>+${b.mutationChallenge}/20 pts</strong>
+        </p>
+
+        <div class="victory-pillars" role="list" aria-label="Detalhamento dos 4 pilares de avaliação">
+          ${this.renderVictoryPillarRow('Resolução da Crise Celular', b.crisisResolution, 50, 'Ativação, homeostase e controle do Operon lac')}
+          ${this.renderVictoryPillarRow('Precisão Experimental', b.experimentalPrecision, 20, `${report.invalidActions} erro(s) · escudo de 2 erros (${report.shieldRemaining}/2)`)}
+          ${this.renderVictoryPillarRow('Autonomia & Lab Notes', b.manualAutonomy, 10, `${report.manualOpens} consulta(s) ao Lab Notes`)}
+          ${this.renderVictoryPillarRow('Teste Final (Bônus)', b.mutationChallenge, 20, `Cepa Mutante #42 resolvida na ${Math.max(1, report.mutationAttempts)}ª tentativa`, true)}
+        </div>
+
+        <div class="victory-diagnostic">
+          <span class="victory-diagnostic__label">Diagnóstico Pedagógico</span>
+          <p class="victory-diagnostic__text">${this.escapeHtml(report.diagnosticPhrase)}</p>
+        </div>
+
+        <div class="victory-errors">
+          <span class="victory-errors__label">Revisão de Erros (${report.errors.length})</span>
+          ${errorsHtml}
+        </div>
+
+        <div class="victory-modal__actions">
+          <button type="button" class="btn-ghost" data-victory-action="replay">↻ Tentar Novamente</button>
+          <button type="button" class="btn-share" data-victory-action="open-share">Compartilhar Resultado</button>
+          <button type="button" class="btn-primary" data-victory-action="next-phase">Próxima Fase →</button>
+        </div>
+      </div>
+      <div class="modal-scroll-fade" aria-hidden="true"></div>
+      <button type="button" class="modal-scroll-cue" hidden aria-label="Rolar para ver mais abaixo" title="Ver mais abaixo">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14M5 12l7 7 7-7" />
+        </svg>
+      </button>
+    `;
+
+    card.querySelector('[data-victory-action="dismiss"]')?.addEventListener('click', () => {
+      this.closeVictoryModal(true);
+    });
+    card.querySelector('[data-victory-action="replay"]')?.addEventListener('click', () => {
+      this.restartForNewAttempt();
+    });
+    card.querySelector('[data-victory-action="open-share"]')?.addEventListener('click', () => {
+      this.openShareResultModal();
+    });
+    card.querySelector('[data-victory-action="next-phase"]')?.addEventListener('click', () => {
+      this.handleNextPhase();
+    });
+
+    this.dismissConceptBanner(true, true);
+    this.dismissFeedbackToast(true);
+    this.victoryBackdropEl.hidden = false;
+    this.victoryBackdropEl.dataset.open = 'true';
+    this.attachModalScrollCue(card);
+  }
+
+  private openShareResultModal(): void {
+    if (!this.shareBackdropEl || !this.context) return;
+    const assessment = this.context.assessment;
+    const currentReport = assessment.buildLevelVictoryReport(LAC_LEVEL_ID);
+    const bestReport = assessment.getBestLevelVictoryReport(LAC_LEVEL_ID) ?? currentReport;
+    const savedName = assessment.getStudentName();
+    const modal = this.shareBackdropEl.querySelector('.share-result-modal') as HTMLElement | null;
+    if (!modal) return;
+
+    const hasBetterStored =
+      bestReport.breakdown.total > currentReport.breakdown.total ||
+      (bestReport.breakdown.total === currentReport.breakdown.total &&
+        bestReport.attempts !== currentReport.attempts);
+    const bestAttemptLabel =
+      bestReport.attempts <= 1 ? '1ª tentativa' : `${bestReport.attempts}ª tentativa`;
+    const bestTimeLabel = this.formatDurationMs(bestReport.elapsedMs);
+
+    modal.dataset.medal = bestReport.medal;
+    modal.dataset.hasMore = 'false';
+    modal.innerHTML = `
+      <button type="button" class="victory-modal__close" data-share-action="close" aria-label="Fechar janela de compartilhamento" title="Fechar">&times;</button>
+      <div class="modal-scroll-body">
+        <span class="victory-modal__eyebrow">Comprovante · Nível 1</span>
+        <h2 class="share-result-modal__title" id="share-result-title">Compartilhar Resultado</h2>
+
+        <div class="share-summary-card" data-medal="${bestReport.medal}">
+          <div class="share-summary-card__medal" aria-hidden="true">
+            ${this.renderVictoryMedalSvg(bestReport.medal)}
+          </div>
+          <div class="share-summary-card__info">
+            <strong class="share-summary-card__label">${bestReport.medalLabel}</strong>
+            <span class="share-summary-card__meta">${bestAttemptLabel} · Tempo: ${bestTimeLabel}</span>
+          </div>
+          <div class="share-summary-card__score">
+            <strong>${bestReport.breakdown.total}</strong>
+            <span>/ 100 pts</span>
+          </div>
+        </div>
+
+        ${
+          hasBetterStored
+            ? `<p class="victory-best-note">★ Será enviado seu melhor resultado: <strong>${bestReport.breakdown.total}/100 pts</strong> (${bestAttemptLabel}).</p>`
+            : ''
+        }
+
+        <div class="victory-student-field">
+          <div class="share-field-head">
+            <label class="victory-student-field__label" for="share-student-name-input">Seu nome completo</label>
+            <span class="victory-student-hint">Salvo apenas neste dispositivo</span>
+          </div>
+          <input
+            id="share-student-name-input"
+            type="text"
+            class="victory-student-input"
+            placeholder="Digite seu nome completo"
+            autocomplete="name"
+            maxlength="80"
+            value="${this.escapeHtml(savedName)}"
+          />
+        </div>
+
+        <p class="victory-share-status" hidden aria-live="polite"></p>
+
+        <div class="share-result-modal__actions">
+          <button type="button" class="btn-primary share-submit-btn" data-share-action="submit">Enviar / Baixar Imagem</button>
+          <div class="share-result-modal__subactions">
+            <button type="button" class="btn-ghost" data-share-action="copy">Copiar resumo</button>
+            <button type="button" class="btn-ghost" data-share-action="back">Voltar</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-scroll-fade" aria-hidden="true"></div>
+      <button type="button" class="modal-scroll-cue" hidden aria-label="Rolar para ver mais abaixo" title="Ver mais abaixo">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14M5 12l7 7 7-7" />
+        </svg>
+      </button>
+    `;
+
+    const nameInput = modal.querySelector('#share-student-name-input') as HTMLInputElement | null;
+    const submitBtn = modal.querySelector('[data-share-action="submit"]') as HTMLButtonElement | null;
+    const copyBtn = modal.querySelector('[data-share-action="copy"]') as HTMLButtonElement | null;
+    const statusEl = modal.querySelector('.victory-share-status') as HTMLElement | null;
+
+    const showStatus = (msg: string, tone: 'ok' | 'error' | 'muted'): void => {
+      if (!statusEl) return;
+      statusEl.hidden = false;
+      statusEl.dataset.tone = tone;
+      statusEl.textContent = msg;
+      this.attachModalScrollCue(modal);
+    };
+
+    const resolveRecord = () => {
+      const rawName = (nameInput?.value ?? '').trim();
+      if (!rawName) {
+        showStatus('Informe seu nome completo para gerar o comprovante.', 'error');
+        nameInput?.focus();
+        return null;
+      }
+      assessment.setStudentName(rawName);
+      return assessment.buildLevelShareRecord(
+        LAC_LEVEL_ID,
+        'Nível 1 · Operon lac',
+        rawName,
+      );
+    };
+
+    modal.querySelector('[data-share-action="close"]')?.addEventListener('click', () => {
+      this.closeShareResultModal();
+    });
+    modal.querySelector('[data-share-action="back"]')?.addEventListener('click', () => {
+      this.closeShareResultModal();
+    });
+
+    nameInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitBtn?.click();
+      }
+    });
+
+    submitBtn?.addEventListener('click', async () => {
+      const record = resolveRecord();
+      if (!record || !submitBtn) return;
+      const defaultLabel = 'Enviar / Baixar Imagem';
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Gerando imagem...';
+      try {
+        const outcome = await shareOrDownloadResult(record);
+        if (outcome.status === 'shared') {
+          showStatus('Comprovante pronto e compartilhado!', 'ok');
+        } else if (outcome.status === 'downloaded') {
+          showStatus(`Imagem salva (${outcome.filename}). Envie ao professor.`, 'ok');
+        } else {
+          showStatus('Compartilhamento cancelado.', 'muted');
+        }
+      } catch {
+        showStatus('Não foi possível gerar a imagem. Use "Copiar resumo".', 'error');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = defaultLabel;
+      }
+    });
+
+    copyBtn?.addEventListener('click', async () => {
+      const record = resolveRecord();
+      if (!record) return;
+      const copied = await copyResultSummaryText(record);
+      if (copied) {
+        showStatus('Resumo e código de verificação copiados!', 'ok');
+      } else {
+        showStatus('Não foi possível copiar automaticamente.', 'error');
+      }
+    });
+
+    this.shareBackdropEl.hidden = false;
+    this.shareBackdropEl.dataset.open = 'true';
+    this.attachModalScrollCue(modal);
+
+    if (!savedName) {
+      nameInput?.focus();
+    } else {
+      submitBtn?.focus();
+    }
+  }
+
+  private closeShareResultModal(): void {
+    if (!this.shareBackdropEl) return;
+    this.shareBackdropEl.dataset.open = 'false';
+    this.shareBackdropEl.hidden = true;
+  }
+
+  private attachModalScrollCue(shellEl: HTMLElement): void {
+    const prevCleanup = this.modalScrollCleanups.get(shellEl);
+    if (prevCleanup) {
+      prevCleanup();
+      this.modalScrollCleanups.delete(shellEl);
+    }
+
+    const body = shellEl.querySelector('.modal-scroll-body') as HTMLElement | null;
+    const cueBtn = shellEl.querySelector('.modal-scroll-cue') as HTMLButtonElement | null;
+    if (!body || !cueBtn) return;
+
+    const updateCue = (): void => {
+      const remaining = body.scrollHeight - body.scrollTop - body.clientHeight;
+      const hasMore = remaining > 14;
+      shellEl.dataset.hasMore = hasMore ? 'true' : 'false';
+      cueBtn.hidden = !hasMore;
+    };
+
+    const onScroll = (): void => updateCue();
+    const onResize = (): void => updateCue();
+    const onCueClick = (): void => {
+      const step = Math.max(180, Math.round(body.clientHeight * 0.65));
+      body.scrollBy({ top: step, behavior: 'smooth' });
+    };
+
+    body.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
+    cueBtn.addEventListener('click', onCueClick);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver === 'function') {
+      observer = new ResizeObserver(() => updateCue());
+      observer.observe(body);
+    }
+
+    const rafId = window.requestAnimationFrame(updateCue);
+    const timerId = window.setTimeout(updateCue, 120);
+
+    let cleaned = false;
+    const cleanup = (): void => {
+      if (cleaned) return;
+      cleaned = true;
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+      body.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+      cueBtn.removeEventListener('click', onCueClick);
+      observer?.disconnect();
+    };
+
+    this.modalScrollCleanups.set(shellEl, cleanup);
+    this.activeScrollCleanupList.push(cleanup);
+  }
+
+  private closeVictoryModal(enterAutoIfCompleted = false): void {
+    if (!this.victoryBackdropEl) return;
+    const wasOpen = !this.victoryBackdropEl.hidden;
+    this.victoryBackdropEl.dataset.open = 'false';
+    this.victoryBackdropEl.hidden = true;
+
+    if (enterAutoIfCompleted && wasOpen && this.engine && this.context) {
+      const completed = Boolean(
+        this.context.assessment.getLevelTelemetry(LAC_LEVEL_ID)?.completed,
+      );
+      if (completed && this.engine.getState().phase !== 'autonomous') {
+        this.toggleAutonomousMode(true);
+      }
+    }
+  }
+
+  private handleNextPhase(): void {
+    if (!this.victoryBackdropEl.hidden) {
+      this.closeVictoryModal(true);
+    }
+    this.showFeedback({
+      valid: true,
+      eventCode: 'LEVEL_COMPLETED',
+      message:
+        'Nível 2 (Remodelamento de Cromatina) em breve! Enquanto isso, observe a célula em modo automático ou tente novamente para melhorar sua pontuação.',
+    });
+  }
+
+  private escapeHtml(value: string): string {
+    return value
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  }
+
+  private emitMilestoneScoreTokens(state: LacState): void {
+    if (!this.context) return;
+    const anchors = this.context.hud.getLiveScoreAnchors();
+    const milestones: Array<{
+      key: keyof LacState['crisisMilestones'];
+      svgPt: { x: number; y: number };
+    }> = [
+      { key: 'repressorReleased', svgPt: { x: 548, y: 454 } },
+      { key: 'capCampBound', svgPt: { x: 246, y: 444 } },
+      { key: 'highTranscription', svgPt: { x: 432, y: 442 } },
+      { key: 'firstCycleCompleted', svgPt: { x: 600, y: 310 } },
+      { key: 'challengeCompleted', svgPt: { x: 600, y: 240 } },
+    ];
+
+    let delay = 0;
+    for (const item of milestones) {
+      if (state.crisisMilestones[item.key] && !this.prevCrisisMilestones[item.key]) {
+        this.flyMetricToken({
+          fromClient: this.svgToClientPoint(item.svgPt.x, item.svgPt.y),
+          targetEl: anchors.scoreEl,
+          text: '+10 pts',
+          tone: 'gain',
+          delayMs: delay,
+        });
+        delay += 130;
+      }
+    }
+  }
+
+  private svgToClientPoint(svgX: number, svgY: number): { x: number; y: number } {
+    const svg = this.context?.stageSvg;
+    if (!svg) {
+      return { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5 };
+    }
+    const ctm = svg.getScreenCTM();
+    if (!ctm) {
+      return { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5 };
+    }
+    if (typeof DOMPoint !== 'undefined') {
+      const pt = new DOMPoint(svgX, svgY).matrixTransform(ctm);
+      return { x: pt.x, y: pt.y };
+    }
+    const pt = svg.createSVGPoint();
+    pt.x = svgX;
+    pt.y = svgY;
+    const mapped = pt.matrixTransform(ctm);
+    return { x: mapped.x, y: mapped.y };
+  }
+
+  private getZoneSvgPoint(targetZoneId: string, state: LacState): { x: number; y: number } {
+    switch (targetZoneId) {
+      case 'zone-cap':
+        return { x: 246, y: 464 };
+      case 'zone-promoter':
+        return { x: 424, y: 464 };
+      case 'zone-operator':
+        return { x: 562, y: 464 };
+      case 'channel-lactose':
+        return { x: 340, y: 102 };
+      case 'channel-glucose':
+        return { x: 860, y: 102 };
+      case 'target-laci':
+        return state.repressorBound ? { x: 548, y: 454 } : { x: 610, y: 236 };
+      case 'target-cap-camp':
+        return { x: 246, y: 444 };
+      case 'stage-craft-cap':
+      case 'pool-craft-cap':
+        return { x: 165, y: 225 };
+      case 'stage-craft-camp':
+      case 'pool-craft-camp':
+        return { x: 990, y: 220 };
+      case 'stage-craft-rnap':
+        return { x: 755, y: 210 };
+      case 'stage-craft-sigma':
+        return { x: 650, y: 165 };
+      default:
+        return { x: 600, y: 350 };
+    }
+  }
+
+  private flyMetricToken(opts: {
+    fromClient: { x: number; y: number };
+    targetEl: HTMLElement | null;
+    text: string;
+    tone: 'gain' | 'loss' | 'shield' | 'life';
+    delayMs?: number;
+  }): void {
+    if (!this.overlayLayer) return;
+
+    const launch = (): void => {
+      if (!this.overlayLayer) return;
+      const token = document.createElement('span');
+      token.className = 'floating-metric-token';
+      token.dataset.tone = opts.tone;
+      token.textContent = opts.text;
+      token.style.left = `${opts.fromClient.x.toFixed(1)}px`;
+      token.style.top = `${opts.fromClient.y.toFixed(1)}px`;
+      this.overlayLayer.appendChild(token);
+
+      const reducedMotion =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const targetRect = opts.targetEl?.getBoundingClientRect();
+      const hasVisibleTarget =
+        Boolean(targetRect) && (targetRect!.width > 0 || targetRect!.height > 0);
+
+      if (reducedMotion || !hasVisibleTarget || typeof token.animate !== 'function') {
+        window.setTimeout(() => token.remove(), 750);
+        return;
+      }
+
+      const dx = targetRect!.left + targetRect!.width * 0.5 - opts.fromClient.x;
+      const dy = targetRect!.top + targetRect!.height * 0.5 - opts.fromClient.y;
+
+      const anim = token.animate(
+        [
+          { transform: 'translate(-50%, -50%) scale(0.7)', opacity: 0, offset: 0 },
+          { transform: 'translate(-50%, -115%) scale(1.12)', opacity: 1, offset: 0.24 },
+          { transform: 'translate(-50%, -125%) scale(1.06)', opacity: 1, offset: 0.44 },
+          {
+            transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px)) scale(0.74)`,
+            opacity: 0.2,
+            offset: 1,
+          },
+        ],
+        {
+          duration: 920,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        },
+      );
+      anim.onfinish = () => token.remove();
+      anim.oncancel = () => token.remove();
+    };
+
+    if (opts.delayMs && opts.delayMs > 0) {
+      this.scheduleTravelTimer(launch, opts.delayMs);
+    } else {
+      launch();
+    }
+  }
+
+  private clearFloatingTokens(): void {
+    if (!this.overlayLayer) return;
+    const tokens = this.overlayLayer.querySelectorAll('.floating-metric-token');
+    for (const token of tokens) {
+      token.remove();
+    }
+  }
+
+  private renderVictoryPillarRow(
+    title: string,
+    points: number,
+    max: number,
+    detail: string,
+    isBonus = false,
+  ): string {
+    const pct = Math.max(0, Math.min(100, Math.round((points / Math.max(1, max)) * 100)));
+    const ptsLabel = isBonus ? `+${points} / ${max} pts` : `${points} / ${max} pts`;
+    return `
+      <div class="victory-pillar" role="listitem">
+        <div class="victory-pillar__top">
+          <span class="victory-pillar__name">${title}</span>
+          <strong class="victory-pillar__pts">${ptsLabel}</strong>
+        </div>
+        <div class="victory-pillar__track" aria-hidden="true">
+          <div class="victory-pillar__fill" style="width: ${pct}%"></div>
+        </div>
+        <span class="victory-pillar__detail">${detail}</span>
+      </div>
+    `;
+  }
+
+  private formatDurationMs(ms: number): string {
+    const totalSec = Math.max(0, Math.round(ms / 1000));
+    const min = Math.floor(totalSec / 60);
+    const sec = totalSec % 60;
+    return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  }
+
+  private renderVictoryMedalSvg(medal: LevelVictoryReport['medal']): string {
+    const palette =
+      medal === 'gold'
+        ? { rim: '#fbbf24', fill: '#f59e0b', core: '#fef3c7', ribbon: '#0284c7' }
+        : medal === 'silver'
+          ? { rim: '#cbd5e1', fill: '#94a3b8', core: '#f8fafc', ribbon: '#0ea5e9' }
+          : { rim: '#f59e0b', fill: '#b45309', core: '#ffedd5', ribbon: '#64748b' };
+
+    return `
+      <svg viewBox="0 0 64 64" width="58" height="58">
+        <path d="M22 6 L32 20 L42 6 L48 6 L37 25 L27 25 L16 6 Z" fill="${palette.ribbon}" opacity="0.9" />
+        <circle cx="32" cy="39" r="19" fill="${palette.fill}" stroke="${palette.rim}" stroke-width="3" />
+        <circle cx="32" cy="39" r="14" fill="none" stroke="${palette.core}" stroke-opacity="0.55" stroke-width="1.4" stroke-dasharray="3 2.5" />
+        <polygon points="32,27 35.4,34 43,35.1 37.5,40.4 38.8,48 32,44.4 25.2,48 26.5,40.4 21,35.1 28.6,34" fill="${palette.core}" />
+      </svg>
+    `;
+  }
+
   public devJump(
-    mode: 'boss' | 'boss-lab' | 'challenge' | 'stageclear',
+    mode: 'boss' | 'boss-lab' | 'challenge' | 'stageclear' | 'victory' | 'gameover',
     challengeSec?: number,
   ): void {
     if (!this.engine || !this.context) return;
@@ -4374,12 +6015,43 @@ export class LacView implements ILevel {
     this.closeChallengeBriefingModal();
     this.closeBossEventModal();
     this.closeMutationModal();
+    this.closeGameOverModal();
+    this.closeVictoryModal();
+    this.closeShareResultModal();
+    this.prevExtLactosePresent = null;
+    this.prevExtGlucosePresent = null;
+    this.lastMediumCalloutAt = 0;
     this.briefingBackdropEl.dataset.open = 'false';
     this.briefingBackdropEl.hidden = true;
     this.introCountdownDone = true;
 
+    if (mode === 'gameover') {
+      const state = this.engine.jumpToChallenge(40_000);
+      this.prevCrisisMilestones = { ...state.crisisMilestones };
+      this.renderState(state);
+      this.syncPoolAndManual();
+      this.openGameOverModal();
+      return;
+    }
+
+    if (mode === 'victory') {
+      const state = this.engine.jumpToBossReady();
+      this.prevCrisisMilestones = { ...state.crisisMilestones };
+      this.bossPromptShown = true;
+      this.isCountdownGateActive = false;
+      const telemetry = this.context.assessment.getLevelTelemetry(LAC_LEVEL_ID);
+      if (!telemetry?.completed) {
+        this.context.assessment.recordMutationAttempt(LAC_LEVEL_ID, true);
+      }
+      this.renderState(state);
+      this.syncPoolAndManual();
+      this.openVictoryModal();
+      return;
+    }
+
     if (mode === 'boss') {
       const state = this.engine.jumpToBossReady();
+      this.prevCrisisMilestones = { ...state.crisisMilestones };
       this.bossPromptShown = true;
       this.renderState(state);
       this.syncPoolAndManual();
@@ -4389,6 +6061,7 @@ export class LacView implements ILevel {
 
     if (mode === 'boss-lab') {
       const state = this.engine.jumpToBossReady();
+      this.prevCrisisMilestones = { ...state.crisisMilestones };
       this.bossPromptShown = true;
       this.isCountdownGateActive = false;
       this.renderState(state);
@@ -4399,6 +6072,7 @@ export class LacView implements ILevel {
 
     const targetMs = (challengeSec ?? 40) * 1000;
     const state = this.engine.jumpToChallenge(targetMs);
+    this.prevCrisisMilestones = { ...state.crisisMilestones };
     this.renderState(state);
     this.syncPoolAndManual();
     if (mode === 'stageclear') {
@@ -4622,9 +6296,18 @@ export class LacView implements ILevel {
   private handleBossApplyPlasmid(id: BossPlasmidId): void {
     if (!this.context) return;
     const result = this.bossEngine.applyRescuePlasmid(id);
+    const plasmidMeta = LAC_BOSS_PLASMIDS.find((p) => p.id === id);
+    const errorInfo = !result.valid
+      ? {
+          eventCode: `BOSS_${id.toUpperCase()}`,
+          title: `Teste Final · ${plasmidMeta?.title ?? id}`,
+          detail: result.message,
+        }
+      : undefined;
     const { nextLevelId } = this.context.assessment.recordMutationAttempt(
       LAC_LEVEL_ID,
       result.valid,
+      errorInfo,
     );
 
     this.context.bus.emit('feedback:action', {
@@ -4658,6 +6341,21 @@ export class LacView implements ILevel {
       levelId: LAC_LEVEL_ID,
       nextLevelId,
     });
+    if (this.engine) {
+      this.renderDynamicMetrics(this.engine.getState());
+    }
+
+    const previewRect = this.bossLabPreviewEl.getBoundingClientRect();
+    const anchors = this.context.hud.getLiveScoreAnchors();
+    this.flyMetricToken({
+      fromClient: {
+        x: previewRect.left + previewRect.width * 0.5,
+        y: previewRect.top + previewRect.height * 0.45,
+      },
+      targetEl: anchors.scoreEl,
+      text: `+${score.mutationChallenge} pts`,
+      tone: 'gain',
+    });
 
     this.mutationFooterEl.hidden = false;
     this.mutationFooterEl.innerHTML = `
@@ -4666,28 +6364,14 @@ export class LacView implements ILevel {
         <p class="mutation-summary__score">Pontuação do Nível 1: <strong>${score.total} / 100 pts</strong></p>
       </div>
       <div class="mutation-summary__actions">
-        <button type="button" class="btn-ghost" data-action="autonomous">Observar Célula Autônoma</button>
-        <button type="button" class="btn-ghost" data-action="replay">Repetir Nível 1</button>
-        <button type="button" class="btn-primary" data-action="close">Concluir Nível 1</button>
+        <button type="button" class="btn-primary" data-action="victory">Ver Diagnóstico Final →</button>
       </div>
     `;
 
-    const autonomousBtn = this.mutationFooterEl.querySelector('[data-action="autonomous"]') as HTMLButtonElement;
-    const replayBtn = this.mutationFooterEl.querySelector('[data-action="replay"]') as HTMLButtonElement;
-    const closeBtn = this.mutationFooterEl.querySelector('[data-action="close"]') as HTMLButtonElement;
-
-    autonomousBtn.addEventListener('click', () => {
+    const victoryBtn = this.mutationFooterEl.querySelector('[data-action="victory"]') as HTMLButtonElement;
+    victoryBtn.addEventListener('click', () => {
       this.closeMutationModal();
-      this.toggleAutonomousMode(true);
-    });
-    replayBtn.addEventListener('click', () => this.reset());
-    closeBtn.addEventListener('click', () => {
-      this.closeMutationModal();
-      this.showFeedback({
-        valid: true,
-        eventCode: 'LEVEL_COMPLETED',
-        message: 'Nível 1 concluído! Nível 2 (Cromatina) desbloqueado para a próxima fase.',
-      });
+      this.openVictoryModal();
     });
   }
 
@@ -4721,14 +6405,21 @@ export class LacView implements ILevel {
     if (extGlucEl) extGlucEl.toggleAttribute('hidden', !state.glucosePulseActive);
 
     const capCampEl = this.bossSvgEl.querySelector('#boss-cap-camp') as SVGGElement | null;
+    const capCampBackEl = this.bossSvgEl.querySelector('#boss-cap-camp-back') as SVGGElement | null;
     if (capCampEl) capCampEl.toggleAttribute('hidden', state.glucosePulseActive);
+    if (capCampBackEl) capCampBackEl.toggleAttribute('hidden', state.glucosePulseActive);
 
     const mutantLaciEl = this.bossSvgEl.querySelector('#boss-mutant-laci') as SVGGElement | null;
     const wildtypeLaciEl = this.bossSvgEl.querySelector('#boss-wildtype-laci') as SVGGElement | null;
+    const wildtypeLaciBackEl = this.bossSvgEl.querySelector('#boss-wildtype-laci-back') as SVGGElement | null;
     if (mutantLaciEl) mutantLaciEl.toggleAttribute('hidden', state.rescued);
     if (wildtypeLaciEl) {
       wildtypeLaciEl.toggleAttribute('hidden', !state.rescued);
       wildtypeLaciEl.dataset.visible = state.rescued ? 'true' : 'false';
+    }
+    if (wildtypeLaciBackEl) {
+      wildtypeLaciBackEl.toggleAttribute('hidden', !state.rescued);
+      wildtypeLaciBackEl.dataset.visible = state.rescued ? 'true' : 'false';
     }
 
     this.bossRateChipEl.classList.remove('mutant-preview__chip--active', 'mutant-preview__chip--rescued');
@@ -4744,7 +6435,7 @@ export class LacView implements ILevel {
       this.bossRateChipEl.classList.add('mutant-preview__chip--active');
       this.bossRateChipEl.textContent = state.rescued
         ? 'β-gal: ON 100% (Induzida por Lactose)'
-        : 'β-gal: ON 100% Constitutiva';
+        : 'β-gal: ON 100% (sem desligar)';
     }
 
     this.bossEvRepressorEl.dataset.checked = state.testedMutantRepressor ? 'true' : 'false';

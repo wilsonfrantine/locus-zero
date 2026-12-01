@@ -45,9 +45,9 @@ export class SoundManager {
       options.bus.on('interaction:discover', () => {
         this.playScan();
       }),
-      options.bus.on('interaction:drop-hover', ({ zoneId }) => {
+      options.bus.on('interaction:drop-hover', ({ zoneId, compatible }) => {
         if (zoneId) {
-          this.playHoverTick();
+          this.playHoverTick(compatible !== false);
         }
       }),
       options.bus.on('interaction:selection-changed', ({ moleculeId }) => {
@@ -73,6 +73,18 @@ export class SoundManager {
       }),
       options.bus.on('audio:boss-alert', () => {
         this.playBossAlert();
+      }),
+      options.bus.on('audio:spawn-ping', () => {
+        this.playSpawnPing();
+      }),
+      options.bus.on('audio:shield-absorb', () => {
+        this.playShieldAbsorb();
+      }),
+      options.bus.on('audio:life-lost', () => {
+        this.playLifeLost();
+      }),
+      options.bus.on('audio:game-over', () => {
+        this.playGameOver();
       }),
       options.bus.on('level:completed', () => {
         this.playSuccess();
@@ -246,81 +258,131 @@ export class SoundManager {
     const ctx = this.readyCtx();
     if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
-    this.playTone(ctx, { freq: 587.33, endFreq: 587.33, duration: 0.22, gain: 0.14, type: 'sine', start: now });
-    this.playTone(ctx, { freq: 880, endFreq: 880, duration: 0.28, gain: 0.1, type: 'sine', start: now + 0.05 });
+    const p = this.jitterPitch(0.04);
+    this.playTone(ctx, { freq: 587.33 * p, endFreq: 587.33 * p, duration: 0.22, gain: 0.14, type: 'sine', start: now });
+    this.playTone(ctx, { freq: 880 * p, endFreq: 880 * p, duration: 0.28, gain: 0.1, type: 'sine', start: now + 0.05 });
   }
 
   playSoftSelect(): void {
     const ctx = this.readyCtx();
     if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
-    this.playTone(ctx, { freq: 440, endFreq: 520, duration: 0.09, gain: 0.08, type: 'sine', start: now });
+    const p = this.jitterPitch(0.04);
+    this.playTone(ctx, { freq: 440 * p, endFreq: 520 * p, duration: 0.09, gain: 0.08, type: 'sine', start: now });
   }
 
-  playHoverTick(): void {
+  playHoverTick(compatible = true): void {
     const ctx = this.readyCtx();
     if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
-    this.playTone(ctx, { freq: 620, endFreq: 780, duration: 0.055, gain: 0.045, type: 'sine', start: now });
+    const p = this.jitterPitch(0.04);
+    if (compatible) {
+      this.playTone(ctx, { freq: 640 * p, endFreq: 820 * p, duration: 0.055, gain: 0.045, type: 'sine', start: now });
+    } else {
+      this.playTone(ctx, { freq: 430 * p, endFreq: 470 * p, duration: 0.048, gain: 0.028, type: 'sine', start: now });
+    }
   }
 
   playLock(): void {
     const ctx = this.readyCtx();
     if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
+    const p = this.jitterPitch(0.04);
     // Transiente tátil curto + pulso grave de encaixe chave-fechadura
-    this.playFilteredNoise(ctx, { freq: 920, q: 3.2, duration: 0.045, gain: 0.18, start: now });
-    this.playTone(ctx, { freq: 190, endFreq: 92, duration: 0.11, gain: 0.24, type: 'triangle', start: now });
-    this.playTone(ctx, { freq: 523.25, endFreq: 523.25, duration: 0.18, gain: 0.08, type: 'sine', start: now + 0.03 });
+    this.playFilteredNoise(ctx, { freq: 920 * p, q: 3.2, duration: 0.045, gain: 0.18, start: now });
+    this.playTone(ctx, { freq: 190 * p, endFreq: 92 * p, duration: 0.11, gain: 0.24, type: 'triangle', start: now });
+    this.playTone(ctx, { freq: 523.25 * p, endFreq: 523.25 * p, duration: 0.18, gain: 0.08, type: 'sine', start: now + 0.03 });
   }
 
   playUnlock(): void {
     const ctx = this.readyCtx();
     if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
-    this.playFilteredNoise(ctx, { freq: 650, endFreq: 1400, q: 1.8, duration: 0.18, gain: 0.1, start: now });
-    this.playTone(ctx, { freq: 392, endFreq: 440, duration: 0.16, gain: 0.13, type: 'sine', start: now });
-    this.playTone(ctx, { freq: 587.33, endFreq: 659.25, duration: 0.22, gain: 0.12, type: 'sine', start: now + 0.07 });
+    const p = this.jitterPitch(0.04);
+    this.playFilteredNoise(ctx, { freq: 650 * p, endFreq: 1400 * p, q: 1.8, duration: 0.18, gain: 0.1, start: now });
+    this.playTone(ctx, { freq: 392 * p, endFreq: 440 * p, duration: 0.16, gain: 0.13, type: 'sine', start: now });
+    this.playTone(ctx, { freq: 587.33 * p, endFreq: 659.25 * p, duration: 0.22, gain: 0.12, type: 'sine', start: now + 0.07 });
   }
 
   playChannelOpen(): void {
     const ctx = this.readyCtx();
     if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
-    this.playFilteredNoise(ctx, { freq: 340, endFreq: 1180, q: 2.0, duration: 0.28, gain: 0.16, start: now });
-    this.playTone(ctx, { freq: 260, endFreq: 480, duration: 0.22, gain: 0.11, type: 'sine', start: now + 0.02 });
+    const p = this.jitterPitch(0.04);
+    this.playFilteredNoise(ctx, { freq: 340 * p, endFreq: 1180 * p, q: 2.0, duration: 0.28, gain: 0.16, start: now });
+    this.playTone(ctx, { freq: 260 * p, endFreq: 480 * p, duration: 0.22, gain: 0.11, type: 'sine', start: now + 0.02 });
   }
 
   playChannelClose(): void {
     const ctx = this.readyCtx();
     if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
-    this.playFilteredNoise(ctx, { freq: 980, endFreq: 260, q: 2.2, duration: 0.22, gain: 0.14, start: now });
-    this.playTone(ctx, { freq: 220, endFreq: 110, duration: 0.14, gain: 0.16, type: 'triangle', start: now + 0.05 });
+    const p = this.jitterPitch(0.04);
+    this.playFilteredNoise(ctx, { freq: 980 * p, endFreq: 260 * p, q: 2.2, duration: 0.22, gain: 0.14, start: now });
+    this.playTone(ctx, { freq: 220 * p, endFreq: 110 * p, duration: 0.14, gain: 0.16, type: 'triangle', start: now + 0.05 });
   }
 
   playCraft(): void {
     const ctx = this.readyCtx();
     if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
-    this.playTone(ctx, { freq: 440, endFreq: 440, duration: 0.34, gain: 0.11, type: 'sine', start: now });
-    this.playTone(ctx, { freq: 554.37, endFreq: 554.37, duration: 0.34, gain: 0.1, type: 'sine', start: now + 0.04 });
-    this.playTone(ctx, { freq: 659.25, endFreq: 659.25, duration: 0.42, gain: 0.11, type: 'sine', start: now + 0.08 });
+    const p = this.jitterPitch(0.04);
+    this.playTone(ctx, { freq: 440 * p, endFreq: 440 * p, duration: 0.34, gain: 0.11, type: 'sine', start: now });
+    this.playTone(ctx, { freq: 554.37 * p, endFreq: 554.37 * p, duration: 0.34, gain: 0.1, type: 'sine', start: now + 0.04 });
+    this.playTone(ctx, { freq: 659.25 * p, endFreq: 659.25 * p, duration: 0.42, gain: 0.11, type: 'sine', start: now + 0.08 });
   }
 
   playBump(): void {
     const ctx = this.readyCtx();
     if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
-    this.playTone(ctx, { freq: 110, endFreq: 48, duration: 0.16, gain: 0.28, type: 'sine', start: now });
-    this.playFilteredNoise(ctx, { freq: 280, q: 1.2, duration: 0.09, gain: 0.14, start: now });
+    const p = this.jitterPitch(0.04);
+    this.playTone(ctx, { freq: 110 * p, endFreq: 48 * p, duration: 0.16, gain: 0.28, type: 'sine', start: now });
+    this.playFilteredNoise(ctx, { freq: 280 * p, q: 1.2, duration: 0.09, gain: 0.14, start: now });
   }
 
   playSoftReject(): void {
     const ctx = this.readyCtx();
     if (!ctx || !this.sfxGain) return;
     const now = ctx.currentTime;
-    this.playTone(ctx, { freq: 220, endFreq: 170, duration: 0.16, gain: 0.12, type: 'triangle', start: now });
+    const p = this.jitterPitch(0.04);
+    this.playTone(ctx, { freq: 220 * p, endFreq: 170 * p, duration: 0.16, gain: 0.12, type: 'triangle', start: now });
+  }
+
+  playSpawnPing(): void {
+    const ctx = this.readyCtx();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    const p = this.jitterPitch(0.04);
+    this.playWarmBell(ctx, { freq: 880 * p, start: now, duration: 0.28, gain: 0.075, shimmer: 0.16 });
+    this.playWarmBell(ctx, { freq: 1318.5 * p, start: now + 0.055, duration: 0.36, gain: 0.065, shimmer: 0.14 });
+  }
+
+  playShieldAbsorb(): void {
+    const ctx = this.readyCtx();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    const p = this.jitterPitch(0.04);
+    this.playTone(ctx, { freq: 540 * p, endFreq: 390 * p, duration: 0.19, gain: 0.11, type: 'sine', start: now });
+    this.playFilteredNoise(ctx, { freq: 1200 * p, endFreq: 680 * p, q: 2.5, duration: 0.11, gain: 0.07, start: now });
+  }
+
+  playLifeLost(): void {
+    const ctx = this.readyCtx();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    const p = this.jitterPitch(0.04);
+    this.playTone(ctx, { freq: 260 * p, endFreq: 218 * p, duration: 0.24, gain: 0.13, type: 'triangle', start: now });
+    this.playTone(ctx, { freq: 130 * p, endFreq: 95 * p, duration: 0.2, gain: 0.11, type: 'sine', start: now + 0.04 });
+  }
+
+  playGameOver(): void {
+    const ctx = this.readyCtx();
+    if (!ctx || !this.sfxGain) return;
+    const now = ctx.currentTime;
+    this.playWarmBell(ctx, { freq: 392.0, start: now, duration: 0.34, gain: 0.11, shimmer: 0.1 });
+    this.playWarmBell(ctx, { freq: 329.63, start: now + 0.2, duration: 0.38, gain: 0.11, shimmer: 0.1 });
+    this.playWarmBell(ctx, { freq: 261.63, start: now + 0.42, duration: 0.72, gain: 0.13, shimmer: 0.1 });
   }
 
   playSurgeAlert(): void {
@@ -420,6 +482,10 @@ export class SoundManager {
       void this.ctx.close();
       this.ctx = null;
     }
+  }
+
+  private jitterPitch(spread = 0.04): number {
+    return 1 + (Math.random() * 2 - 1) * spread;
   }
 
   private readyCtx(): AudioContext | null {

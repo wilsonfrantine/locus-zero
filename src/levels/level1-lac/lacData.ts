@@ -99,7 +99,8 @@ export const LAC_CONCEPT_BANNERS: Record<string, ConceptBannerSpec> = {
   DIAUXIC_SHIFT: {
     eyebrow: 'Transição Diáuxica',
     title: 'GLICOSE ESGOTADA · LACTOSE CHEGOU',
-    subtitle: 'Sem glicose, a Adenilato Ciclase produz cAMP para preparar a ativação do operon.',
+    subtitle:
+      'Consulte o Lab Notes, explore as moléculas e siga as dicas.<br>Cuidado: erros em excesso custam pontos e vidas.',
     tone: 'small-molecule',
   },
   INDUCER_EXCLUSION: {
@@ -217,7 +218,7 @@ export const LAC_INITIAL_NOTE = {
   role: 'Guia da Fase',
   title: 'Crise Metabólica: Como Começar',
   description:
-    'A E. coli inicia consumindo glicose; quando ela acaba, a lactose chega ao meio. Consulte este Notebook sempre que quiser revisar o papel de cada molécula ou estrutura celular.',
+    'A E. coli inicia consumindo glicose; quando ela acaba, a lactose chega ao meio. Consulte este Lab Notes sempre que quiser revisar o papel de cada molécula ou estrutura celular.',
 } as const;
 
 export interface MutationOption {
@@ -433,7 +434,7 @@ export const LAC_STAGE_CONTEXT_INFO: Record<string, StageContextInfo> = {
 export const LAC_EXIT_MUTATION: ExitMutationChallenge = {
   title: 'Anomalia Detectada na Cepa Mutante #42',
   scenario:
-    'Uma colônia de <em>E. coli</em> está produzindo β-galactosidase continuamente (expressão constitutiva), mesmo na ausência total de lactose no meio.',
+    'Uma colônia de <em>E. coli</em> está produzindo β-galactosidase sem parar, mesmo sem nenhuma lactose no meio.',
   question: 'Qual mutação explica esse comportamento?',
   options: [
     {
@@ -441,14 +442,14 @@ export const LAC_EXIT_MUTATION: ExitMutationChallenge = {
       text: 'Mutação que impede a ligação do complexo CAP-cAMP ao DNA.',
       correct: false,
       feedback:
-        'Incorreto. Sem ligação do complexo CAP-cAMP, o controle positivo falha e a transcrição cai para o nível basal mesmo na presença de lactose — nunca geraria expressão constitutiva elevada.',
+        'Incorreto. Sem a ligação de CAP-cAMP, o controle positivo falha e a transcrição cai para o nível basal mesmo com lactose — isso nunca deixaria o gene ligado sem parar.',
     },
     {
       id: 'B',
       text: 'Mutação de perda de função no gene lacI, impedindo o repressor de se ligar ao Operador.',
       correct: true,
       feedback:
-        'Diagnóstico confirmado! Sem LacI funcional ligado ao Operador, o bloqueio negativo desaparece e ocorre expressão constitutiva mesmo na ausência de lactose.',
+        'Diagnóstico confirmado! Sem LacI funcional ligado ao Operador, o freio desaparece e o operon fica ligado sem parar mesmo sem lactose.',
     },
     {
       id: 'C',
@@ -459,7 +460,7 @@ export const LAC_EXIT_MUTATION: ExitMutationChallenge = {
     },
   ],
   successSummary:
-    'Expressão constitutiva diagnosticada com precisão. Telemetria do Nível 1 salva e Nível 2 (Cromatina) desbloqueado!',
+    'Mutação no repressor LacI diagnosticada! A adição do plasmídeo com LacI funcional restaurou o controle do operon.',
 };
 
 export interface BossRescuePlasmid {
@@ -474,22 +475,37 @@ export const LAC_BOSS_PLASMIDS: readonly BossRescuePlasmid[] = [
   {
     id: 'cap-plus',
     badge: 'Plasmídeo A',
-    title: 'Gene CAP+',
-    subtitle: 'Cópia funcional do ativador de controle positivo',
+    title: 'Plasmídeo com CAP funcional',
+    subtitle: 'Fornece uma cópia ativa do ativador CAP',
     correct: false,
   },
   {
     id: 'laci-plus',
     badge: 'Plasmídeo B',
-    title: 'Gene lacI+',
-    subtitle: 'Cópia funcional do repressor LacI (atua em trans)',
+    title: 'Plasmídeo com LacI funcional',
+    subtitle: 'Fornece uma cópia ativa do repressor LacI',
     correct: true,
   },
   {
     id: 'promoter-plus',
     badge: 'Plasmídeo C',
-    title: 'Promotor P+',
-    subtitle: 'Sequência consenso do sítio da RNA Polimerase',
+    title: 'Plasmídeo com Promotor P funcional',
+    subtitle: 'Fornece a região do Promotor onde a RNApol se liga',
     correct: false,
   },
 ];
+
+export const LAC_ERROR_TITLES: Record<string, string> = {
+  CAP_INACTIVE: 'CAP sozinha no Sítio CAP',
+  CAMP_NEEDS_CAP: 'cAMP levado direto ao DNA',
+  RNAP_NEEDS_SIGMA: 'RNApol sem Fator σ no Promotor',
+  BUMP_REPRESSOR: 'RNApol bloqueada pelo LacI no Operador',
+  WRONG_SITE_RNAP: 'RNApol levada ao Operador em vez do Promotor',
+  AC_STILL_ACTIVE: 'PDE usada com Adenilato Ciclase ainda ativa',
+  LACI_STILL_INHIBITED: 'LacI levado ao Operador com Canal de Lactose aberto',
+  CHANNEL_LOCKED_EIIA: 'Lactose barrada pela permease travada (EIIA^Glc)',
+  LOW_CAMP: 'Tentativa de montar CAP-cAMP sem cAMP disponível',
+  NO_ALLOLACTOSE: 'Alolactose indisponível no citoplasma',
+  SIGMA_NOT_READY: 'Fator σ indisponível',
+  WRONG_TARGET: 'Encaixe molecular incompatível',
+};

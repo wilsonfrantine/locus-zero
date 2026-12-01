@@ -22,9 +22,12 @@ export class StatusHUD {
   private readonly glucoseGaugeEl: HTMLElement;
   private readonly glucoseFillEl: HTMLElement;
   private readonly glucoseValueEl: HTMLElement;
-  private readonly challengePillEl: HTMLElement;
-  private readonly challengeFillEl: HTMLElement;
-  private readonly challengeValueEl: HTMLElement;
+  private readonly liveScorePillEl: HTMLElement;
+  private readonly liveShieldEl: HTMLElement;
+  private readonly liveShieldValEl: HTMLElement;
+  private readonly liveLivesEl: HTMLElement;
+  private readonly liveLifePips: HTMLElement[];
+  private readonly liveScoreValEl: HTMLElement;
   private readonly zoomControlEl: HTMLElement;
   private readonly zoomTriggerBtnEl: HTMLButtonElement;
   private readonly zoomValueEl: HTMLElement;
@@ -36,6 +39,10 @@ export class StatusHUD {
   private readonly manualBadgeEl: HTMLElement;
   private readonly unsubscribers: Array<() => void> = [];
   private currentZoom = 1;
+  private prevShield: number | null = null;
+  private prevLives: number | null = null;
+  private prevScore: number | null = null;
+  private prevAttempt: number | null = null;
   private readonly outsideClickHandler: (e: PointerEvent) => void;
 
   constructor(container: HTMLElement, options: StatusHUDOptions) {
@@ -63,12 +70,19 @@ export class StatusHUD {
           </div>
           <span class="glucose-gauge__value">0%</span>
         </div>
-        <div class="challenge-timer-pill" data-in-range="true" hidden aria-label="Tempo de estabilidade na faixa ideal">
-          <span class="challenge-timer-pill__label">ESTÁVEL</span>
-          <div class="challenge-timer-pill__track">
-            <div class="challenge-timer-pill__fill" style="width: 0%"></div>
-          </div>
-          <span class="challenge-timer-pill__value">0s / 40s</span>
+        <div class="live-score-pill" hidden title="Escudo protege os 2 primeiros erros · 3 vidas após o escudo · Score até 80 pts na célula + 20 pts bônus no Teste Final" aria-label="Escudo, vidas e score ao vivo">
+          <span class="live-shield" data-depleted="false" aria-label="Escudo de exploração">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+              <path d="M12 2L4 5.5v6.2c0 5.1 3.4 9.7 8 10.9 4.6-1.2 8-5.8 8-10.9V5.5L12 2z" />
+            </svg>
+            <span class="live-shield__value">2/2</span>
+          </span>
+          <span class="live-lives" aria-label="Vidas restantes">
+            <span class="live-life-pip" data-alive="true" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" /></svg></span>
+            <span class="live-life-pip" data-alive="true" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" /></svg></span>
+            <span class="live-life-pip" data-alive="true" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" /></svg></span>
+          </span>
+          <span class="live-score__value">30 pts</span>
         </div>
         <div class="health-gauge health-gauge--secondary" aria-label="Homeostase energética">
           <span class="health-gauge__label">ATP</span>
@@ -99,7 +113,7 @@ export class StatusHUD {
             <path class="audio-wave" d="M19.07 4.93a10 10 0 0 1 0 14.14" />
           </svg>
         </button>
-        <button type="button" class="hud-manual-btn" data-open="false" aria-haspopup="dialog" aria-label="Abrir Notebook">
+        <button type="button" class="hud-manual-btn" data-open="false" aria-haspopup="dialog" aria-label="Abrir Lab Notes">
           <svg class="hud-notebook-icon hud-notebook-icon--closed" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
           </svg>
@@ -107,7 +121,7 @@ export class StatusHUD {
             <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
             <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
           </svg>
-          <span class="hud-manual-btn__label">Notebook</span>
+          <span class="hud-manual-btn__label">Lab Notes</span>
           <span class="hud-manual-btn__badge">0</span>
         </button>
       </div>
@@ -120,9 +134,12 @@ export class StatusHUD {
     this.glucoseGaugeEl = this.root.querySelector('.glucose-gauge') as HTMLElement;
     this.glucoseFillEl = this.root.querySelector('.glucose-gauge__fill') as HTMLElement;
     this.glucoseValueEl = this.root.querySelector('.glucose-gauge__value') as HTMLElement;
-    this.challengePillEl = this.root.querySelector('.challenge-timer-pill') as HTMLElement;
-    this.challengeFillEl = this.root.querySelector('.challenge-timer-pill__fill') as HTMLElement;
-    this.challengeValueEl = this.root.querySelector('.challenge-timer-pill__value') as HTMLElement;
+    this.liveScorePillEl = this.root.querySelector('.live-score-pill') as HTMLElement;
+    this.liveShieldEl = this.root.querySelector('.live-shield') as HTMLElement;
+    this.liveShieldValEl = this.root.querySelector('.live-shield__value') as HTMLElement;
+    this.liveLivesEl = this.root.querySelector('.live-lives') as HTMLElement;
+    this.liveLifePips = [...this.root.querySelectorAll<HTMLElement>('.live-life-pip')];
+    this.liveScoreValEl = this.root.querySelector('.live-score__value') as HTMLElement;
     this.zoomControlEl = this.root.querySelector('.hud-zoom-control') as HTMLElement;
     this.zoomTriggerBtnEl = this.root.querySelector('.hud-zoom-trigger') as HTMLButtonElement;
     this.zoomValueEl = this.root.querySelector('.hud-zoom-trigger__val') as HTMLElement;
@@ -256,18 +273,55 @@ export class StatusHUD {
       this.root.dataset.critical = clampedHealth <= 20 && phase === 'crisis' ? 'true' : 'false';
     }
 
-    if (state.challengeProgress) {
-      const { elapsedMs, targetMs, inIdealRange } = state.challengeProgress;
-      const pct = Math.max(0, Math.min(100, (elapsedMs / Math.max(1, targetMs)) * 100));
-      const elapsedSec = Math.floor(elapsedMs / 1000);
-      const targetSec = Math.round(targetMs / 1000);
-      this.challengePillEl.hidden = false;
-      this.challengePillEl.dataset.inRange = inIdealRange ? 'true' : 'false';
-      this.challengeFillEl.style.width = `${pct.toFixed(1)}%`;
-      this.challengeValueEl.textContent = `${elapsedSec}s / ${targetSec}s`;
+    if (state.liveScore) {
+      const ls = state.liveScore;
+      this.liveScorePillEl.hidden = false;
+      this.liveShieldEl.dataset.depleted = ls.shieldRemaining <= 0 ? 'true' : 'false';
+      this.liveShieldValEl.textContent = `${ls.shieldRemaining}/${ls.shieldMax}`;
+      this.liveScoreValEl.textContent = `${ls.score} pts`;
+      this.liveScorePillEl.dataset.danger = ls.livesRemaining <= 1 ? 'true' : 'false';
+
+      for (let i = 0; i < this.liveLifePips.length; i++) {
+        const pip = this.liveLifePips[i];
+        const alive = i < ls.livesRemaining;
+        pip.dataset.alive = alive ? 'true' : 'false';
+      }
+
+      const sameAttempt = this.prevAttempt === ls.attempts;
+      if (sameAttempt) {
+        if (this.prevShield !== null && ls.shieldRemaining < this.prevShield) {
+          this.pulseClass(this.liveShieldEl, 'is-shield-hit', 480);
+        }
+        if (this.prevLives !== null && ls.livesRemaining < this.prevLives) {
+          this.pulseClass(this.liveScorePillEl, 'is-life-lost', 520);
+        }
+        if (this.prevScore !== null && ls.score > this.prevScore) {
+          this.pulseClass(this.liveScoreValEl, 'is-score-pop', 420);
+        } else if (this.prevScore !== null && ls.score < this.prevScore) {
+          this.pulseClass(this.liveScoreValEl, 'is-score-drop', 420);
+        }
+      }
+
+      this.prevAttempt = ls.attempts;
+      this.prevShield = ls.shieldRemaining;
+      this.prevLives = ls.livesRemaining;
+      this.prevScore = ls.score;
     } else {
-      this.challengePillEl.hidden = true;
+      this.liveScorePillEl.hidden = true;
+      this.prevAttempt = null;
+      this.prevShield = null;
+      this.prevLives = null;
+      this.prevScore = null;
     }
+  }
+
+  private pulseClass(el: HTMLElement, className: string, durationMs: number): void {
+    el.classList.remove(className);
+    void el.offsetWidth;
+    el.classList.add(className);
+    window.setTimeout(() => {
+      el.classList.remove(className);
+    }, durationMs);
   }
 
   setManualCount(count: number): void {
@@ -293,6 +347,24 @@ export class StatusHUD {
     this.zoomValueEl.textContent = `${scale.toFixed(1).replace('.0', '')}×`;
     this.zoomSliderEl.value = scale.toFixed(2);
     this.zoomPopoverEl.dataset.zoomed = scale > 1.02 ? 'true' : 'false';
+  }
+
+  getLiveScoreAnchors(): {
+    pillEl: HTMLElement;
+    scoreEl: HTMLElement;
+    shieldEl: HTMLElement;
+    livesEl: HTMLElement;
+    manualBtnEl: HTMLElement;
+    getLifePipEl: (index: number) => HTMLElement | null;
+  } {
+    return {
+      pillEl: this.liveScorePillEl,
+      scoreEl: this.liveScoreValEl,
+      shieldEl: this.liveShieldEl,
+      livesEl: this.liveLivesEl,
+      manualBtnEl: this.manualBtnEl,
+      getLifePipEl: (index: number) => this.liveLifePips[index] ?? null,
+    };
   }
 
   destroy(): void {

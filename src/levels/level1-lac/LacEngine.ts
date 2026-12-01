@@ -46,6 +46,13 @@ export interface LacState {
   autonomousStep: number;        // 0..5
   autonomousTimerMs: number;
   discoveredIds: MoleculeId[];
+  crisisMilestones: {
+    repressorReleased: boolean;
+    capCampBound: boolean;
+    highTranscription: boolean;
+    firstCycleCompleted: boolean;
+    challengeCompleted: boolean;
+  };
 }
 
 export interface LacTransitionResult {
@@ -81,7 +88,19 @@ export class LacEngine {
     return {
       ...this.state,
       discoveredIds: [...this.state.discoveredIds],
+      crisisMilestones: { ...this.state.crisisMilestones },
     };
+  }
+
+  getCrisisProgressPoints(state: LacState = this.state): number {
+    const m = state.crisisMilestones;
+    const count =
+      (m.repressorReleased ? 1 : 0) +
+      (m.capCampBound ? 1 : 0) +
+      (m.highTranscription ? 1 : 0) +
+      (m.firstCycleCompleted ? 1 : 0) +
+      (m.challengeCompleted ? 1 : 0);
+    return count * 10;
   }
 
   getMoleculeSpecs(): MoleculeSpec[] {
@@ -201,8 +220,7 @@ export class LacEngine {
     if (state.phase === 'stabilized') {
       return {
         stepId: 'stabilized-exit',
-        targetId: 'cta-exit-lock',
-        objectiveText: 'Homeostase dominada! Avance para o diagnóstico da Cepa Mutante #42.',
+        objectiveText: 'Homeostase dominada! Avance para o Teste Final da Cepa Mutante #42.',
         biologicalReason:
           'Você manteve o equilíbrio metabólico; agora diagnostique a mutação.',
       };
@@ -417,6 +435,12 @@ export class LacEngine {
   }
 
   toggleLactoseChannel(): LacTransitionResult {
+    const result = this.toggleLactoseChannelInternal();
+    this.state = this.syncCrisisMilestones(this.state);
+    return { ...result, state: this.getState() };
+  }
+
+  private toggleLactoseChannelInternal(): LacTransitionResult {
     if (!this.state.lactoseOpen) {
       if (this.state.extLactoseLevel <= 1) {
         return {
@@ -523,6 +547,12 @@ export class LacEngine {
   }
 
   toggleGlucoseChannel(): LacTransitionResult {
+    const result = this.toggleGlucoseChannelInternal();
+    this.state = this.syncCrisisMilestones(this.state);
+    return { ...result, state: this.getState() };
+  }
+
+  private toggleGlucoseChannelInternal(): LacTransitionResult {
     if (!this.state.glucoseOpen) {
       if (this.state.extGlucoseLevel <= 1) {
         return {
@@ -607,6 +637,12 @@ export class LacEngine {
   }
 
   applyMolecule(moleculeId: MoleculeId, targetZoneId: ZoneId): LacTransitionResult {
+    const result = this.applyMoleculeInternal(moleculeId, targetZoneId);
+    this.state = this.syncCrisisMilestones(this.state);
+    return { ...result, state: this.getState() };
+  }
+
+  private applyMoleculeInternal(moleculeId: MoleculeId, targetZoneId: ZoneId): LacTransitionResult {
     // 0. Ativação e bloqueio de canais por contato com molécula
     if (moleculeId === 'eiia' && targetZoneId === 'channel-lactose') {
       if (!this.state.lactoseOpen && this.state.eiiaBound) {
@@ -1097,7 +1133,7 @@ export class LacEngine {
           eventCode: 'CAP_INACTIVE',
           hintMoleculeId: 'camp',
           message:
-            'A proteína CAP sozinha tem formato fechado e não encaixa no DNA. Combine-a com cAMP primeiro.',
+            'A proteína CAP sozinha está fechada e não consegue abraçar o DNA. Combine-a com cAMP para abrir sua conformação ativa.',
         },
       };
     }
@@ -1290,7 +1326,7 @@ export class LacEngine {
         valid: false,
         eventCode: 'WRONG_TARGET',
         hintMoleculeId: moleculeId,
-        message: 'Encaixe incompatível: observe a geometria do sítio e a função molecular.',
+        message: 'Ligação incompatível: observe a conformação da proteína e a função de cada região do DNA.',
       },
     };
   }
@@ -1358,6 +1394,23 @@ export class LacEngine {
   }
 
   tick(dtMs: number): LacTickResult {
+    const result = this.tickInternal(dtMs);
+    const synced = this.syncCrisisMilestones(this.state);
+    const milestonesChanged =
+      synced.crisisMilestones.repressorReleased !== this.state.crisisMilestones.repressorReleased ||
+      synced.crisisMilestones.capCampBound !== this.state.crisisMilestones.capCampBound ||
+      synced.crisisMilestones.highTranscription !== this.state.crisisMilestones.highTranscription ||
+      synced.crisisMilestones.firstCycleCompleted !== this.state.crisisMilestones.firstCycleCompleted ||
+      synced.crisisMilestones.challengeCompleted !== this.state.crisisMilestones.challengeCompleted;
+    this.state = synced;
+    return {
+      ...result,
+      changed: result.changed || milestonesChanged,
+      state: this.getState(),
+    };
+  }
+
+  private tickInternal(dtMs: number): LacTickResult {
     const clampedMs = Math.max(0, Math.min(dtMs, 1000));
     if (clampedMs === 0) {
       return { state: this.getState(), changed: false };
@@ -1591,7 +1644,7 @@ export class LacEngine {
 
     if (this.state.phase === 'glucose-intro') {
       const nextIntroMs = this.state.introTimerMs + clampedMs;
-      const nextExtGlucose = Math.max(0, this.state.extGlucoseLevel - 16 * dtSec);
+      const nextExtGlucose = Math.max(0, this.state.extGlucoseLevel - (100 / 6.5) * dtSec);
       const glucoseInflux = 16.5 * (nextExtGlucose / 100);
       const nextGlucose = Math.max(
         12,
@@ -1903,7 +1956,15 @@ export class LacEngine {
       intracellularGlucose: 52,
       atpReserve: 80,
       cellHealth: 80,
+      crisisMilestones: {
+        repressorReleased: true,
+        capCampBound: true,
+        highTranscription: true,
+        firstCycleCompleted: true,
+        challengeCompleted: false,
+      },
     };
+    this.state = this.syncCrisisMilestones(this.state);
     return this.getState();
   }
 
@@ -1936,7 +1997,15 @@ export class LacEngine {
       intracellularGlucose: 56,
       atpReserve: 100,
       cellHealth: 100,
+      crisisMilestones: {
+        repressorReleased: true,
+        capCampBound: true,
+        highTranscription: true,
+        firstCycleCompleted: true,
+        challengeCompleted: true,
+      },
     };
+    this.state = this.syncCrisisMilestones(this.state);
     return this.getState();
   }
 
@@ -2066,7 +2135,7 @@ export class LacEngine {
   }
 
   private enterChallengePhase(): LacState {
-    return {
+    return this.syncCrisisMilestones({
       ...this.state,
       phase: 'challenge',
       cycleCompleted: true,
@@ -2092,6 +2161,39 @@ export class LacEngine {
       intracellularGlucose: 68,
       atpReserve: 95,
       cellHealth: 95,
+    });
+  }
+
+  private syncCrisisMilestones(state: LacState): LacState {
+    const prev = state.crisisMilestones;
+    const next = {
+      repressorReleased: prev.repressorReleased || !state.repressorBound,
+      capCampBound: prev.capCampBound || state.capCampBound,
+      highTranscription: prev.highTranscription || state.transcriptionRate === 'HIGH',
+      firstCycleCompleted:
+        prev.firstCycleCompleted ||
+        state.phase === 'challenge' ||
+        state.phase === 'stabilized' ||
+        state.phase === 'autonomous' ||
+        state.challengeCompleted,
+      challengeCompleted:
+        prev.challengeCompleted ||
+        state.challengeCompleted ||
+        state.phase === 'stabilized' ||
+        state.phase === 'autonomous',
+    };
+    if (
+      next.repressorReleased === prev.repressorReleased &&
+      next.capCampBound === prev.capCampBound &&
+      next.highTranscription === prev.highTranscription &&
+      next.firstCycleCompleted === prev.firstCycleCompleted &&
+      next.challengeCompleted === prev.challengeCompleted
+    ) {
+      return state;
+    }
+    return {
+      ...state,
+      crisisMilestones: next,
     };
   }
 
@@ -2133,6 +2235,13 @@ export class LacEngine {
       autonomousStep: 0,
       autonomousTimerMs: 0,
       discoveredIds,
+      crisisMilestones: {
+        repressorReleased: false,
+        capCampBound: false,
+        highTranscription: false,
+        firstCycleCompleted: false,
+        challengeCompleted: false,
+      },
     };
   }
 

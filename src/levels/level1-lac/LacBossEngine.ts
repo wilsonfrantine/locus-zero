@@ -112,7 +112,7 @@ export class LacBossEngine {
         eventCode: 'BOSS_GLUCOSE_PULSE',
         message: nextGlucose
           ? 'Glicose inibiu CAP-cAMP e a transcrição caiu para BASAL — prova de que CAP e o Promotor funcionam, mas β-gal ainda NÃO desliga!'
-          : 'Pulso de glicose removido: CAP-cAMP religou no sítio CAP e a expressão constitutiva voltou para 100%.',
+          : 'Pulso de glicose removido: CAP-cAMP religou no sítio CAP e a produção contínua de β-gal voltou para 100%.',
       };
     }
 
@@ -204,7 +204,7 @@ export class LacBossEngine {
       valid: true,
       eventCode: 'BOSS_RESCUED',
       message:
-        'Complementação bem-sucedida! A cópia funcional lacI+ produziu repressor ativo em trans, bloqueou o Operador (O) e interrompeu a expressão constitutiva!',
+        'Conserto bem-sucedido! A adição do plasmídeo com LacI funcional produziu o repressor ativo, bloqueou o Operador (O) e desligou a produção descontrolada!',
     };
   }
 }

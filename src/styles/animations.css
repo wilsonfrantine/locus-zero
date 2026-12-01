@@ -143,8 +143,28 @@
   animation: burst-particle-fly 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.draggable.is-dragging {
+.draggable.is-dragging,
+.protein-back-layer > g.is-dragging {
   opacity: 0.32;
+}
+
+/* Alinhamento estrito de pivô (0,0) entre camada frontal e perna traseira atrás do DNA */
+#mol-laci .mol-visual,
+#mol-laci-back .mol-visual,
+#mol-cap-camp .mol-visual,
+#mol-cap-camp-back .mol-visual,
+#mol-rnap-sigma .mol-visual,
+#mol-rnap-sigma-back .mol-visual {
+  transform-box: view-box;
+  transform-origin: 0px 0px;
+}
+
+.lac-stage-root .rear-leg-ghost-only {
+  display: none;
+}
+
+.drag-ghost .rear-leg-ghost-only {
+  display: inline;
 }
 
 @keyframes shutdown-pulse-glow {
@@ -161,7 +181,8 @@
   animation: shutdown-pulse-glow 1.3s ease-in-out infinite;
 }
 
-#mol-laci[data-state="ready-rebind"] .mol-visual {
+#mol-laci[data-state="ready-rebind"] .mol-visual,
+#mol-laci-back[data-state="ready-rebind"] .mol-visual {
   animation: brownian-float var(--brownian-duration, 5.5s) ease-in-out infinite alternate,
     shutdown-pulse-glow 1.4s ease-in-out infinite;
 }
@@ -325,12 +346,302 @@
   animation: control-chip-flip 620ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.dna-drop-zone[data-drop-hover="true"] {
-  filter: drop-shadow(0 0 12px rgba(16, 185, 129, 0.65));
+/* Drag Ghost magnético (3.1) */
+.drag-ghost__inner {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(1.08);
+  filter: drop-shadow(0 8px 16px rgba(2, 6, 23, 0.55));
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), filter 120ms ease;
 }
 
-.membrane-channel[data-drop-hover="true"] .channel-body {
-  filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.65));
+.drag-ghost__snap-ring {
+  fill: none;
+  stroke: #34d399;
+  stroke-width: 2.2;
+  stroke-dasharray: 5 4;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.drag-ghost[data-snapped="compatible"] .drag-ghost__inner {
+  transform: scale(1.13);
+  filter: drop-shadow(0 0 18px rgba(16, 185, 129, 0.8));
+}
+
+@keyframes ghost-snap-ring-pulse {
+  0%,
+  100% {
+    transform: scale(0.95);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+.drag-ghost[data-snapped="compatible"] .drag-ghost__snap-ring {
+  opacity: 0.92;
+  animation: ghost-snap-ring-pulse 1.1s ease-in-out infinite;
+}
+
+.drag-ghost[data-snapped="testable"] .drag-ghost__inner {
+  transform: scale(1.06);
+  filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.45));
+}
+
+/* Distinção sutil: zona compatível vs. zona apenas testável (3.2) */
+.dna-drop-zone .dna-site-line,
+.dna-drop-zone .dna-site-glow {
+  transition: stroke-opacity 180ms ease, stroke-width 180ms ease;
+}
+
+.dna-drop-zone[data-target-ready="true"][data-drop-fit="compatible"] {
+  filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.42));
+}
+
+.dna-drop-zone[data-target-ready="true"][data-drop-fit="compatible"] .dna-site-glow {
+  stroke-opacity: 0.34;
+}
+
+.dna-drop-zone[data-target-ready="true"][data-drop-fit="compatible"] .dna-site-line {
+  stroke-width: 3.6;
+}
+
+.dna-drop-zone[data-target-ready="true"][data-drop-fit="testable"] {
+  filter: drop-shadow(0 0 5px rgba(148, 163, 184, 0.24));
+}
+
+.dna-drop-zone[data-drop-hover="true"],
+.dna-drop-zone[data-drop-hover="true"][data-drop-fit="compatible"] {
+  filter: drop-shadow(0 0 14px rgba(16, 185, 129, 0.78));
+}
+
+.dna-drop-zone[data-drop-hover="true"] .dna-site-glow,
+.dna-drop-zone[data-drop-hover="true"][data-drop-fit="compatible"] .dna-site-glow {
+  stroke-opacity: 0.52;
+}
+
+.dna-drop-zone[data-drop-hover="true"] .dna-site-line,
+.dna-drop-zone[data-drop-hover="true"][data-drop-fit="compatible"] .dna-site-line {
+  stroke-width: 4.2;
+}
+
+.dna-drop-zone[data-drop-hover="true"][data-drop-fit="testable"] {
+  filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.45));
+}
+
+.dna-drop-zone[data-drop-hover="true"][data-drop-fit="testable"] .dna-site-glow {
+  stroke-opacity: 0.38;
+}
+
+.dna-drop-zone[data-drop-hover="true"][data-drop-fit="testable"] .dna-site-line {
+  stroke-width: 3.8;
+}
+
+.membrane-channel[data-target-ready="true"][data-drop-fit="testable"] .channel-pore {
+  animation: none;
+  fill-opacity: 0.14;
+}
+
+.membrane-channel[data-target-ready="true"][data-drop-fit="testable"] .channel-body {
+  filter: drop-shadow(0 0 5px rgba(148, 163, 184, 0.3));
+}
+
+.membrane-channel[data-drop-hover="true"] .channel-body,
+.membrane-channel[data-drop-hover="true"][data-drop-fit="compatible"] .channel-body {
+  filter: drop-shadow(0 0 13px rgba(16, 185, 129, 0.78));
+}
+
+.membrane-channel[data-drop-hover="true"][data-drop-fit="testable"] .channel-body {
+  filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.52));
+}
+
+.stage-molecule[data-target-ready="true"][data-drop-fit="compatible"] .mol-visual {
+  filter: drop-shadow(0 0 10px rgba(16, 185, 129, 0.5));
+}
+
+.stage-molecule[data-drop-hover="true"][data-drop-fit="compatible"] .mol-visual {
+  filter: drop-shadow(0 0 15px rgba(16, 185, 129, 0.85));
+}
+
+.stage-molecule[data-drop-hover="true"][data-drop-fit="testable"] .mol-visual {
+  filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.55));
+}
+
+/* Recoil / rejeição didática no palco principal (3.2) */
+@keyframes recoil-ring-burst {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.92;
+    stroke-width: 3.5;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+    stroke-width: 1;
+  }
+}
+
+.recoil-impact-ring {
+  fill: none;
+  stroke: #fb7185;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: recoil-ring-burst 440ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes zone-reject-flash {
+  0%,
+  100% {
+    filter: none;
+  }
+  30% {
+    filter: drop-shadow(0 0 14px rgba(244, 63, 94, 0.85));
+  }
+}
+
+.is-zone-rejected {
+  animation: zone-reject-flash 380ms ease-out;
+}
+
+/* Spawn ping para PDE e EIIA^Glc no início do surge (3.3) */
+@keyframes spawn-ping-expand {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+}
+
+.spawn-ping-ring {
+  fill: none;
+  stroke-width: 2.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spawn-ping-expand 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.spawn-ping-ring--delayed {
+  animation-delay: 140ms;
+}
+
+@keyframes mol-spawn-pop {
+  0% {
+    transform: scale(0.35);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.16);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.is-spawning {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mol-spawn-pop 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+
+/* Micro-animações do Live Score, Escudo, Vidas e Medalha (3.5) */
+@keyframes shield-hit-flash {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.16);
+    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.85));
+  }
+}
+
+@keyframes life-lost-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  45% {
+    transform: translateX(4px);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+}
+
+@keyframes score-pop-bump {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.15);
+    color: #34d399;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes score-drop-flash {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.08);
+    color: #fda4af;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes victory-medal-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) rotate(-12deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.08) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.is-shield-hit {
+  animation: shield-hit-flash 460ms ease-out;
+}
+
+.is-life-lost {
+  animation: life-lost-shake 480ms ease-out;
+}
+
+.is-score-pop {
+  display: inline-block;
+  animation: score-pop-bump 400ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.is-score-drop {
+  display: inline-block;
+  animation: score-drop-flash 400ms ease-out;
+}
+
+.victory-medal {
+  animation: victory-medal-enter 560ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Fluxo de transcrição ativa (mRNA via stroke-dashoffset) */
@@ -555,6 +866,7 @@
   .burst-particle,
   .membrane-channel[data-needs-close="true"] .channel-shutoff,
   #mol-laci[data-state="ready-rebind"] .mol-visual,
+  #mol-laci-back[data-state="ready-rebind"] .mol-visual,
   .membrane-channel[data-target-ready="true"] .channel-pore,
   .status-hud[data-critical="true"] .health-gauge__track,
   .status-hud[data-critical="true"] .status-hud__dot[data-severity="danger"],
@@ -570,12 +882,10 @@
   .diffuse-ltr,
   [data-nudge="true"] .mol-visual,
   .membrane-channel[data-nudge="true"],
-  .exit-lock-cta[data-nudge="true"],
   .nudge-guide-arc,
   .cell-atmosphere-overlay,
   .molecular-pool__toggle.is-phase-pulsing,
   .boss-event-card,
-  .challenge-timer-pill[data-in-range="true"],
   .stage-countdown-value,
   .stage-clear-burst__headline,
   .stage-clear-burst__ring,
@@ -585,7 +895,19 @@
   .reaction-callout__inner,
   .is-boss-recoiling,
   #boss-wildtype-laci[data-visible="true"],
-  .challenge-hud-banner[data-state="ideal"] {
+  #boss-wildtype-laci-back[data-visible="true"],
+  .challenge-hud-banner[data-state="ideal"],
+  .drag-ghost[data-snapped="compatible"] .drag-ghost__snap-ring,
+  .recoil-impact-ring,
+  .is-zone-rejected,
+  .spawn-ping-ring,
+  .is-spawning,
+  .is-shield-hit,
+  .is-life-lost,
+  .is-score-pop,
+  .is-score-drop,
+  .victory-medal,
+  .modal-scroll-cue:not([hidden]) {
     animation: none !important;
   }
 }
@@ -650,10 +972,13 @@
 .membrane-channel .channel-body,
 .membrane-channel .channel-pore,
 #mol-laci,
+#mol-laci-back,
 #mol-cap,
 #mol-cap-camp,
+#mol-cap-camp-back,
 #mol-rnap,
-#mol-rnap-sigma {
+#mol-rnap-sigma,
+#mol-rnap-sigma-back {
   transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease, fill-opacity 240ms ease;
 }
 
@@ -827,12 +1152,12 @@
 
 /* Dobra do DNA no Sítio CAP + Ponte de estabilização CAP-cAMP ↔ RNApol */
 .dna-cap-bend-group {
-  transform-origin: 378px 465px;
+  transform-origin: 350px 464px;
   transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .lac-dna-strand[data-cap-bent="true"] .dna-cap-bend-group {
-  transform: rotate(5deg) translateY(-2px);
+  transform: rotate(6deg) translateY(-2px);
 }
 
 .cap-rnap-bridge {
@@ -965,8 +1290,8 @@
   animation: nudge-pulse-glow 1.8s ease-in-out infinite;
 }
 
-.exit-lock-cta[data-nudge="true"] {
-  animation: nudge-cta-pulse 2s ease-in-out infinite;
+.nudge-guide-layer[hidden] {
+  display: none;
 }
 
 .nudge-guide-arc {
@@ -1018,10 +1343,6 @@
 
 .boss-event-card {
   animation: boss-card-enter 340ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.challenge-timer-pill[data-in-range="true"] {
-  animation: challenge-in-range-glow 2s ease-in-out infinite;
 }
 
 @keyframes countdown-pop {
@@ -1222,18 +1543,33 @@
 @keyframes boss-rescue-snap {
   0% {
     opacity: 0;
-    transform: translate(205px, 64px) scale(1.25);
+    transform: translate(198px, 64px) scale(1.25);
   }
   60% {
     opacity: 1;
-    transform: translate(205px, 118px) scale(0.96);
+    transform: translate(198px, 122px) scale(0.96);
   }
   100% {
     opacity: 1;
-    transform: translate(205px, 114px) scale(1);
+    transform: translate(198px, 118px) scale(1);
   }
 }
 
-#boss-wildtype-laci[data-visible="true"] {
+#boss-wildtype-laci[data-visible="true"],
+#boss-wildtype-laci-back[data-visible="true"] {
   animation: boss-rescue-snap 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes scroll-cue-bob {
+  0%,
+  100% {
+    transform: translate(-50%, 0);
+  }
+  50% {
+    transform: translate(-50%, 4px);
+  }
+}
+
+.modal-scroll-cue:not([hidden]) {
+  animation: scroll-cue-bob 1.8s ease-in-out infinite;
 }

@@ -38,15 +38,15 @@ export class MolecularPool {
     this.root.hidden = true;
     this.root.dataset.collapsed = 'true';
     this.root.dataset.interacted = 'false';
-    this.root.setAttribute('aria-label', 'Pistas');
+    this.root.setAttribute('aria-label', 'Dicas');
     this.root.innerHTML = `
-      <button type="button" class="molecular-pool__header molecular-pool__toggle" aria-expanded="false" aria-label="Expandir ou recolher pistas">
+      <button type="button" class="molecular-pool__header molecular-pool__toggle" aria-expanded="false" aria-label="Expandir ou recolher dicas">
         <span class="molecular-pool__label">
           <svg class="molecular-pool__icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
             <path d="m21 21-4.3-4.3" />
           </svg>
-          <span>Pistas</span>
+          <span>Dicas</span>
         </span>
         <span class="pistas-stage-pill" hidden></span>
         <span class="molecular-pool__chevron" aria-hidden="true">▴</span>
@@ -153,7 +153,7 @@ export class MolecularPool {
       this.countPillEl.hidden = true;
       const empty = document.createElement('p');
       empty.className = 'molecular-pool__empty';
-      empty.textContent = 'Explore a célula para investigar as pistas desta crise.';
+      empty.textContent = 'Explore a célula para desbloquear as dicas desta etapa.';
       this.listEl.appendChild(empty);
       return;
     }

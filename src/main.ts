@@ -515,7 +515,9 @@ function bootstrap(): void {
       jump === 'boss' ||
       jump === 'boss-lab' ||
       jump === 'challenge' ||
-      jump === 'stageclear'
+      jump === 'stageclear' ||
+      jump === 'victory' ||
+      jump === 'gameover'
     ) {
       landingScreen.dataset.hidden = 'true';
       const lac = new LacView();

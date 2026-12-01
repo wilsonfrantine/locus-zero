@@ -99,12 +99,13 @@ Ao executar a **Prioridade 1**, os seguintes ajustes em cascata devem ser repass
 - [x] **2.8. Reorganização da HUD & Banners sem Sobreposição:** Protagonismo do **Medidor de Glicose** (faixa ideal + pílula sincronizada no topo) + widget pronunciado na base; **Status + Foco** unificados no centro inferior; feedback híbrido (toast de canto na Etapa 1 e callouts SVG no Desafio 40s); **Pistas** migradas para aba dedicada dentro do **Notebook**.
 - [x] **2.9. Evento Central do Boss (Trava de Saída):** Apresentar o splash `BOSS DETECTED!` seguido do desafio da Cepa Mutante #42 como evento central de destaque ao vencer o desafio de 40s.
 
-### Fase 3 — Game Feel, Tensão e Recompensa
-- [ ] **3.1. Snap magnético no drag ghost** (`InteractionManager.ts`).
-- [ ] **3.2. Recuo elástico (*recoil*) em erros didáticos** + distinção visual sutil entre zona testável e encaixe compatível.
-- [ ] **3.3. Entrada destacada (*spawn ping*)** para `PDE` e `EIIA^Glc` no início do `surge`.
-- [ ] **3.4. Micro-variação sonora (`±4%` pitch)** em `SoundManager.ts`.
-- [ ] **3.5. Score ao Vivo (Escudo + Vidas conforme `specs/01`) + Tela de Vitória detalhada** com breakdown dos 4 pilares, medalha (*Ouro / Prata / Bronze*) e frase diagnóstica.
+### Fase 3 — Game Feel, Tensão e Recompensa — ✅ Concluída
+- [x] **3.1. Snap magnético no drag ghost** (`InteractionManager.ts`).
+- [x] **3.2. Recuo elástico (*recoil*) em erros didáticos** + distinção visual sutil entre zona testável e encaixe compatível.
+- [x] **3.3. Entrada destacada (*spawn ping*)** para `PDE` e `EIIA^Glc` no início do `surge`.
+- [x] **3.4. Micro-variação sonora (`±4%` pitch)** em `SoundManager.ts`.
+- [x] **3.5. Score ao Vivo (Escudo + Vidas conforme `specs/01`) + Tela de Vitória detalhada** com breakdown dos 4 pilares, medalha (*Ouro / Prata / Bronze*) e frase diagnóstica.
+- [x] **3.6. Compartilhamento de Resultados por Nível (`IntegrityHash.ts` + `ResultCardExporter.ts`):** identificação apenas por Nome (persistido localmente), exibição da tentativa atual com exportação sempre do melhor resultado em card PNG escuro (`1080×1350`) via Web Share API / download + cópia de resumo, com verificação dupla (código compacto `IC1-...` + chunk PNG `tEXt` JSON com SHA-256 em TS puro).
 
 ### Fase 4 — Rejogabilidade, Variantes, Polimento & Evolução do Boss
 - [ ] **4.1. Modo Laboratório / Mutantes (Sandbox pós-fase):** Chaves ao vivo para `lacI⁻`, `Oᶜ`, `CAP⁻` e pulsos manuais de Glicose/Lactose.
@@ -113,3 +114,4 @@ Ao executar a **Prioridade 1**, os seguintes ajustes em cascata devem ser repass
 - [ ] **4.4. Refinamento da cinética da AC:** Rever comportamento/histerese da Adenilato Ciclase quando a glicose cai abaixo do limiar baixo para refletir ainda mais fielmente o equilíbrio dinâmico de inibição por glicose.
 - [ ] **4.5. Polimento de controles:** Zoom por `Ctrl + scroll` / duplo clique no palco + micro-dica no modo clique-para-selecionar.
 - [ ] **4.6. Mapa de Campanha na Tela Inicial:** 4 níveis visíveis (Nível 1 ativo, Níveis 2–4 "Em breve") mantendo uma única entrada ("Iniciar Missão").
+- [ ] **4.7. Leitor/Verificador Docente em Lote:** Utilitário para ler cards PNG (`tEXt: InnerCell-Result`) e códigos `IC1-...`, validar integridade SHA-256 e exportar planilha CSV de notas.
