@@ -61,7 +61,7 @@ function buildLandingDnaSvg(): string {
   const backSegments: string[] = [];
   const frontSegments: string[] = [];
 
-  for (let xk = -LAMBDA; xk <= 1600; xk += HALF) {
+  for (let xk = -HALF; xk <= 1600; xk += HALF) {
     backSegments.push(
       `M ${xk - Q} ${C2Y} C ${xk - C2X} ${C2Y}, ${xk - C1X} ${C1Y}, ${xk} 0 C ${xk + C1X} -${C1Y}, ${xk + C2X} -${C2Y}, ${xk + Q} -${C2Y}`,
     );
@@ -78,7 +78,7 @@ function buildLandingDnaSvg(): string {
   const rungs: string[] = [];
   const RUNG_STEP = 32; // 10 pares de bases por volta de 320px (geometria B-DNA)
   let pairIndex = 0;
-  for (let x = -LAMBDA; x <= 1568; x += RUNG_STEP) {
+  for (let x = -64; x <= 1568; x += RUNG_STEP) {
     const phasePos = ((x % LAMBDA) + LAMBDA) % LAMBDA;
     const delaySec = ((phasePos / LAMBDA) * 22).toFixed(3);
     const [topColor, bottomColor] = pairPalettes[pairIndex % pairPalettes.length];

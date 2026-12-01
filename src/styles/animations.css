@@ -1822,35 +1822,30 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: landing-dna-spin 22s linear infinite;
-  will-change: transform, opacity;
 }
 
 .landing-particle-slow {
   transform-box: fill-box;
   transform-origin: center;
   animation: landing-particle-slow 22s ease-in-out infinite alternate;
-  will-change: transform, opacity;
 }
 
 .landing-particle-drift-a {
   transform-box: fill-box;
   transform-origin: center;
   animation: landing-particle-drift-a 14s ease-in-out infinite alternate;
-  will-change: transform, opacity;
 }
 
 .landing-particle-drift-b {
   transform-box: fill-box;
   transform-origin: center;
   animation: landing-particle-drift-b 15s ease-in-out infinite alternate;
-  will-change: transform, opacity;
 }
 
 .landing-particle-drift-c {
   transform-box: fill-box;
   transform-origin: center;
   animation: landing-particle-drift-c 10.5s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 .landing-screen[data-loading="true"] .btn-start-game__spinner {
