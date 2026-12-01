@@ -1867,6 +1867,35 @@
   animation-play-state: paused !important;
 }
 
+/* Pausa completa quando a aba do navegador está em segundo plano */
+#app[data-tab-hidden="true"] *,
+#app[data-tab-hidden="true"] *::before,
+#app[data-tab-hidden="true"] *::after {
+  animation-play-state: paused !important;
+}
+
+/* Pausa seletiva do fundo e do palco quando modais ou Lab Notes estão abertos */
+#app[data-exit-menu-open="true"] .cell-bg-layer,
+#app[data-exit-menu-open="true"] .cell-bg-layer *,
+#app[data-exit-menu-open="true"] .cell-atmosphere-overlay,
+#app[data-exit-menu-open="true"] .stage-layer *,
+#app[data-exit-menu-open="true"] .stage-layer *::before,
+#app[data-exit-menu-open="true"] .stage-layer *::after,
+#app[data-manual-open="true"] .cell-bg-layer,
+#app[data-manual-open="true"] .cell-bg-layer *,
+#app[data-manual-open="true"] .cell-atmosphere-overlay,
+#app[data-manual-open="true"] .stage-layer *,
+#app[data-manual-open="true"] .stage-layer *::before,
+#app[data-manual-open="true"] .stage-layer *::after,
+#app[data-level-modal-open="true"] .cell-bg-layer,
+#app[data-level-modal-open="true"] .cell-bg-layer *,
+#app[data-level-modal-open="true"] .cell-atmosphere-overlay,
+#app[data-level-modal-open="true"] .stage-layer *,
+#app[data-level-modal-open="true"] .stage-layer *::before,
+#app[data-level-modal-open="true"] .stage-layer *::after {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .landing-screen .landing-hero__title,
   .landing-screen .landing-hero__actions,

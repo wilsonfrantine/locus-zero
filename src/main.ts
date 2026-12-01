@@ -419,6 +419,23 @@ function bootstrap(): void {
   let runtime: GameRuntimeHandle | null = null;
   let isLaunching = false;
 
+  const syncTabVisibility = (): void => {
+    app.dataset.tabHidden = document.hidden ? 'true' : 'false';
+  };
+  syncTabVisibility();
+  document.addEventListener('visibilitychange', syncTabVisibility);
+
+  app.dataset.exitMenuOpen = 'false';
+  app.dataset.manualOpen = 'false';
+  app.dataset.levelModalOpen = 'false';
+
+  bus.on('manual:opened', () => {
+    app.dataset.manualOpen = 'true';
+  });
+  bus.on('manual:closed', () => {
+    app.dataset.manualOpen = 'false';
+  });
+
   const syncLandingProgressState = (): void => {
     const hasSaved = assessment.hasSavedProgress();
     landingSavedControls.hidden = !hasSaved;
@@ -432,6 +449,7 @@ function bootstrap(): void {
     if (exitMenuBackdrop.hidden) return;
     exitMenuBackdrop.dataset.open = 'false';
     exitMenuBackdrop.hidden = true;
+    app.dataset.exitMenuOpen = 'false';
     sound.setDucking(false);
   };
 
@@ -440,6 +458,7 @@ function bootstrap(): void {
     syncFullscreenControls(isFullscreen());
     exitMenuBackdrop.hidden = false;
     exitMenuBackdrop.dataset.open = 'true';
+    app.dataset.exitMenuOpen = 'true';
     sound.setDucking(true);
     if (!exitMenuFullscreenBtn.hidden) {
       exitMenuFullscreenBtn.focus();
@@ -451,6 +470,8 @@ function bootstrap(): void {
   const exitToLanding = (): void => {
     closeExitMenu();
     runtime?.unmountActiveLevel();
+    app.dataset.manualOpen = 'false';
+    app.dataset.levelModalOpen = 'false';
     sound.stopLevelAmbient();
     void exitFullscreen();
     viewportEl.dataset.environment = 'cytoplasm';

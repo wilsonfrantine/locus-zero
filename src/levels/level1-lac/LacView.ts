@@ -326,6 +326,10 @@ export class LacView implements ILevel {
     this.context?.bus.emit('audio:mood', { mood: 'normal' });
     this.atmosphereEl?.remove();
     this.overlayLayer?.remove();
+    const appEl = document.getElementById('app');
+    if (appEl) {
+      appEl.dataset.levelModalOpen = 'false';
+    }
     this.engine = null;
     this.context = null;
   }
@@ -2234,6 +2238,7 @@ export class LacView implements ILevel {
     enterCellBtn.addEventListener('click', () => {
       this.briefingBackdropEl.dataset.open = 'false';
       this.briefingBackdropEl.hidden = true;
+      this.syncModalPauseState();
       if (this.engine?.getState().phase === 'glucose-intro') {
         this.showConceptBanner('DIAUXIC_SHIFT');
       }
@@ -2319,6 +2324,7 @@ export class LacView implements ILevel {
     this.nextPhaseBtnEl.addEventListener('click', () => this.handleNextPhase());
 
     app.appendChild(this.overlayLayer);
+    this.syncModalPauseState();
   }
 
   private bindEvents(): void {
@@ -2648,22 +2654,34 @@ export class LacView implements ILevel {
     }
   }
 
+  private isAnyModalOpen(): boolean {
+    return (
+      !this.briefingBackdropEl.hidden ||
+      !this.challengeBriefingBackdropEl.hidden ||
+      !this.focusPopupBackdropEl.hidden ||
+      !this.bossBackdropEl.hidden ||
+      !this.mutationBackdropEl.hidden ||
+      !this.gameOverBackdropEl.hidden ||
+      !this.victoryBackdropEl.hidden ||
+      !this.shareBackdropEl.hidden
+    );
+  }
+
+  private syncModalPauseState(): void {
+    const appEl = document.getElementById('app');
+    if (appEl) {
+      appEl.dataset.levelModalOpen = this.isAnyModalOpen() ? 'true' : 'false';
+    }
+  }
+
   private startSimulationLoop(): void {
     if (this.tickIntervalId !== null) {
       window.clearInterval(this.tickIntervalId);
     }
     this.tickIntervalId = window.setInterval(() => {
-      if (!this.engine || !this.context) return;
-      const modalOpen =
-        !this.briefingBackdropEl.hidden ||
-        !this.challengeBriefingBackdropEl.hidden ||
-        !this.focusPopupBackdropEl.hidden ||
-        !this.bossBackdropEl.hidden ||
-        !this.mutationBackdropEl.hidden ||
-        !this.gameOverBackdropEl.hidden ||
-        !this.victoryBackdropEl.hidden ||
-        !this.shareBackdropEl.hidden;
-      if (modalOpen || this.isCountdownGateActive) return;
+      if (!this.engine || !this.context || document.hidden) return;
+      const exitMenuOpen = document.getElementById('app')?.dataset.exitMenuOpen === 'true';
+      if (this.isAnyModalOpen() || this.isCountdownGateActive || exitMenuOpen) return;
 
       const tickResult = this.engine.tick(200);
       if (tickResult.changed) {
@@ -5232,6 +5250,7 @@ export class LacView implements ILevel {
   private openFocusPopupEl(): void {
     this.focusPopupBackdropEl.hidden = false;
     this.focusPopupBackdropEl.dataset.open = 'true';
+    this.syncModalPauseState();
 
     const closeBtn = this.focusPopupCardEl.querySelector('.focus-popup__close') as HTMLButtonElement;
     const okBtn = this.focusPopupCardEl.querySelector('.focus-popup__ok') as HTMLButtonElement;
@@ -5244,6 +5263,7 @@ export class LacView implements ILevel {
     this.pendingFlySpec = null;
     this.focusPopupBackdropEl.dataset.open = 'false';
     this.focusPopupBackdropEl.hidden = true;
+    this.syncModalPauseState();
 
     if (flySpec) {
       this.animateCopyToPool(flySpec);
@@ -5351,12 +5371,14 @@ export class LacView implements ILevel {
     this.dismissFeedbackToast(true);
     this.challengeBriefingBackdropEl.hidden = false;
     this.challengeBriefingBackdropEl.dataset.open = 'true';
+    this.syncModalPauseState();
   }
 
   private closeChallengeBriefingModal(): void {
     if (!this.challengeBriefingBackdropEl) return;
     this.challengeBriefingBackdropEl.dataset.open = 'false';
     this.challengeBriefingBackdropEl.hidden = true;
+    this.syncModalPauseState();
   }
 
   private openBossEventModal(): void {
@@ -5364,12 +5386,14 @@ export class LacView implements ILevel {
     this.isCountdownGateActive = false;
     this.bossBackdropEl.hidden = false;
     this.bossBackdropEl.dataset.open = 'true';
+    this.syncModalPauseState();
   }
 
   private closeBossEventModal(): void {
     if (!this.bossBackdropEl) return;
     this.bossBackdropEl.dataset.open = 'false';
     this.bossBackdropEl.hidden = true;
+    this.syncModalPauseState();
   }
 
   private openMutationModal(): void {
@@ -5380,12 +5404,14 @@ export class LacView implements ILevel {
     this.renderBossLabState(this.bossEngine.getState());
     this.mutationBackdropEl.hidden = false;
     this.mutationBackdropEl.dataset.open = 'true';
+    this.syncModalPauseState();
   }
 
   private closeMutationModal(): void {
     this.clearBossDragCleanups();
     this.mutationBackdropEl.dataset.open = 'false';
     this.mutationBackdropEl.hidden = true;
+    this.syncModalPauseState();
   }
 
   private openGameOverModal(): void {
@@ -5404,12 +5430,14 @@ export class LacView implements ILevel {
     this.dismissFeedbackToast(true);
     this.gameOverBackdropEl.hidden = false;
     this.gameOverBackdropEl.dataset.open = 'true';
+    this.syncModalPauseState();
   }
 
   private closeGameOverModal(): void {
     if (!this.gameOverBackdropEl) return;
     this.gameOverBackdropEl.dataset.open = 'false';
     this.gameOverBackdropEl.hidden = true;
+    this.syncModalPauseState();
   }
 
   private restartForNewAttempt(): void {
@@ -5543,6 +5571,7 @@ export class LacView implements ILevel {
     this.dismissFeedbackToast(true);
     this.victoryBackdropEl.hidden = false;
     this.victoryBackdropEl.dataset.open = 'true';
+    this.syncModalPauseState();
     this.attachModalScrollCue(card);
   }
 
@@ -5703,6 +5732,7 @@ export class LacView implements ILevel {
 
     this.shareBackdropEl.hidden = false;
     this.shareBackdropEl.dataset.open = 'true';
+    this.syncModalPauseState();
     this.attachModalScrollCue(modal);
 
     if (!savedName) {
@@ -5716,6 +5746,7 @@ export class LacView implements ILevel {
     if (!this.shareBackdropEl) return;
     this.shareBackdropEl.dataset.open = 'false';
     this.shareBackdropEl.hidden = true;
+    this.syncModalPauseState();
   }
 
   private attachModalScrollCue(shellEl: HTMLElement): void {
@@ -5777,6 +5808,7 @@ export class LacView implements ILevel {
     const wasOpen = !this.victoryBackdropEl.hidden;
     this.victoryBackdropEl.dataset.open = 'false';
     this.victoryBackdropEl.hidden = true;
+    this.syncModalPauseState();
 
     if (enterAutoIfCompleted && wasOpen && this.engine && this.context) {
       const completed = Boolean(
@@ -6026,6 +6058,7 @@ export class LacView implements ILevel {
     this.lastMediumCalloutAt = 0;
     this.briefingBackdropEl.dataset.open = 'false';
     this.briefingBackdropEl.hidden = true;
+    this.syncModalPauseState();
     this.introCountdownDone = true;
 
     if (mode === 'gameover') {
