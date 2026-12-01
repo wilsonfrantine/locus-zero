@@ -4,6 +4,14 @@ import './styles/layout.css';
 
 import { AssessmentEngine } from './core/AssessmentEngine';
 import { EventBus } from './core/EventBus';
+import {
+  enterFullscreen,
+  exitFullscreen,
+  isFullscreen,
+  isFullscreenSupported,
+  onFullscreenChange,
+  toggleFullscreen,
+} from './core/FullscreenManager';
 import type { DevJumpMode, GameRuntimeHandle } from './core/GameRuntime';
 import { SoundManager } from './core/SoundManager';
 import type { StorageAdapter } from './core/types';
@@ -304,13 +312,14 @@ function bootstrap(): void {
           ${buildLandingDnaSvg()}
         </svg>
 
-        <button type="button" class="landing-audio-pill" id="landing-audio-pill" aria-label="Ativar trilha sonora do menu">
+        <button type="button" class="landing-fullscreen-pill" id="landing-fullscreen-pill" aria-label="Sair da tela cheia (Esc ou F)" title="Sair da tela cheia (Esc ou F)" hidden>
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            <polyline points="4 14 10 14 10 20" />
+            <polyline points="20 10 14 10 14 4" />
+            <line x1="14" y1="10" x2="21" y2="3" />
+            <line x1="3" y1="21" x2="10" y2="14" />
           </svg>
-          <span>Ativar trilha sonora</span>
+          <span>Sair da tela cheia</span>
         </button>
 
         <div class="landing-hero">
@@ -341,6 +350,53 @@ function bootstrap(): void {
           </div>
         </div>
       </section>
+
+      <div class="exit-menu-backdrop" id="exit-menu-backdrop" data-open="false" hidden>
+        <section
+          class="exit-menu-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="exit-menu-title"
+        >
+          <button
+            type="button"
+            class="exit-menu-modal__close"
+            id="exit-menu-close-btn"
+            aria-label="Continuar jogando"
+            title="Continuar jogando (Esc)"
+          >&times;</button>
+          <span class="exit-menu-modal__eyebrow">Cell</span>
+          <h2 class="exit-menu-modal__title" id="exit-menu-title">Opções de saída</h2>
+          <div class="exit-menu-modal__actions">
+            <button type="button" class="exit-menu-option" id="exit-menu-fullscreen-btn">
+              <svg class="exit-menu-option__icon exit-menu-option__icon--exit" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="4 14 10 14 10 20" />
+                <polyline points="20 10 14 10 14 4" />
+                <line x1="14" y1="10" x2="21" y2="3" />
+                <line x1="3" y1="21" x2="10" y2="14" />
+              </svg>
+              <svg class="exit-menu-option__icon exit-menu-option__icon--enter" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 3 21 3 21 9" />
+                <polyline points="9 21 3 21 3 15" />
+                <line x1="21" y1="3" x2="14" y2="10" />
+                <line x1="3" y1="21" x2="10" y2="14" />
+              </svg>
+              <span class="exit-menu-option__label" id="exit-menu-fullscreen-label">Sair da tela cheia</span>
+            </button>
+            <button type="button" class="exit-menu-option exit-menu-option--home" id="exit-menu-home-btn">
+              <svg class="exit-menu-option__icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              <span class="exit-menu-option__label">Retornar ao menu inicial</span>
+            </button>
+            <button type="button" class="btn-ghost exit-menu-resume" id="exit-menu-resume-btn">
+              Continuar jogando
+            </button>
+          </div>
+        </section>
+      </div>
     </div>
   `;
 
@@ -348,11 +404,17 @@ function bootstrap(): void {
   const landingScreen = document.getElementById('landing-screen') as HTMLElement;
   const startMissionBtn = document.getElementById('start-mission-btn') as HTMLButtonElement;
   const startMissionLabelEl = startMissionBtn.querySelector('.btn-start-game__label') as HTMLElement;
-  const landingAudioPill = document.getElementById('landing-audio-pill') as HTMLButtonElement;
+  const landingFullscreenPill = document.getElementById('landing-fullscreen-pill') as HTMLButtonElement;
   const landingHoldingStatus = document.getElementById('landing-holding-status') as HTMLElement;
   const landingHoldingText = document.getElementById('landing-holding-text') as HTMLElement;
   const landingSavedControls = document.getElementById('landing-saved-controls') as HTMLElement;
   const resetProgressBtn = document.getElementById('reset-progress-btn') as HTMLButtonElement;
+  const exitMenuBackdrop = document.getElementById('exit-menu-backdrop') as HTMLElement;
+  const exitMenuCloseBtn = document.getElementById('exit-menu-close-btn') as HTMLButtonElement;
+  const exitMenuFullscreenBtn = document.getElementById('exit-menu-fullscreen-btn') as HTMLButtonElement;
+  const exitMenuFullscreenLabel = document.getElementById('exit-menu-fullscreen-label') as HTMLElement;
+  const exitMenuHomeBtn = document.getElementById('exit-menu-home-btn') as HTMLButtonElement;
+  const exitMenuResumeBtn = document.getElementById('exit-menu-resume-btn') as HTMLButtonElement;
 
   let runtime: GameRuntimeHandle | null = null;
   let isLaunching = false;
@@ -365,6 +427,40 @@ function bootstrap(): void {
   };
 
   syncLandingProgressState();
+
+  const closeExitMenu = (): void => {
+    if (exitMenuBackdrop.hidden) return;
+    exitMenuBackdrop.dataset.open = 'false';
+    exitMenuBackdrop.hidden = true;
+    sound.setDucking(false);
+  };
+
+  const openExitMenu = (): void => {
+    if (!exitMenuBackdrop.hidden) return;
+    syncFullscreenControls(isFullscreen());
+    exitMenuBackdrop.hidden = false;
+    exitMenuBackdrop.dataset.open = 'true';
+    sound.setDucking(true);
+    if (!exitMenuFullscreenBtn.hidden) {
+      exitMenuFullscreenBtn.focus();
+    } else {
+      exitMenuHomeBtn.focus();
+    }
+  };
+
+  const exitToLanding = (): void => {
+    closeExitMenu();
+    runtime?.unmountActiveLevel();
+    sound.stopLevelAmbient();
+    void exitFullscreen();
+    viewportEl.dataset.environment = 'cytoplasm';
+    landingScreen.dataset.hidden = 'false';
+    landingScreen.dataset.loading = 'false';
+    startMissionBtn.disabled = false;
+    resetProgressBtn.disabled = false;
+    landingHoldingStatus.hidden = true;
+    syncLandingProgressState();
+  };
 
   const launchGame = async (devOptions?: {
     jump: DevJumpMode;
@@ -383,7 +479,14 @@ function bootstrap(): void {
     try {
       if (!runtime) {
         const { initGameRuntime } = await import('./core/GameRuntime');
-        runtime = initGameRuntime({ app, viewportEl, bus, assessment, sound });
+        runtime = initGameRuntime({
+          app,
+          viewportEl,
+          bus,
+          assessment,
+          sound,
+          onExitGame: openExitMenu,
+        });
       }
 
       if (devOptions) {
@@ -398,6 +501,10 @@ function bootstrap(): void {
 
       landingScreen.dataset.hidden = 'true';
       landingScreen.dataset.loading = 'false';
+      startMissionBtn.disabled = false;
+      resetProgressBtn.disabled = false;
+      landingHoldingStatus.hidden = true;
+      syncLandingProgressState();
     } catch (err) {
       console.error('Falha ao carregar o ambiente celular:', err);
       landingScreen.dataset.loading = 'false';
@@ -411,48 +518,75 @@ function bootstrap(): void {
     }
   };
 
-  // Estratégia de áudio no menu: define a trilha de introdução, tenta desbloqueio imediato
-  // e libera no primeiro gesto do usuário em qualquer lugar da página (com pill discreta enquanto bloqueado).
-  sound.setLevel('intro');
-  if (sound.isMuted()) {
-    landingAudioPill.hidden = true;
-  }
+  const syncFullscreenControls = (active: boolean): void => {
+    landingFullscreenPill.hidden = !active;
+    exitMenuFullscreenBtn.hidden = !isFullscreenSupported();
+    exitMenuFullscreenBtn.dataset.fullscreen = active ? 'true' : 'false';
+    exitMenuFullscreenLabel.textContent = active
+      ? 'Sair da tela cheia'
+      : 'Entrar em tela cheia';
+  };
+  syncFullscreenControls(isFullscreen());
+  onFullscreenChange(syncFullscreenControls);
 
-  sound.onUnlocked(() => {
-    landingAudioPill.hidden = true;
+  landingFullscreenPill.addEventListener('click', () => {
+    void exitFullscreen();
   });
 
-  const tryUnlockIntroAudio = async (): Promise<void> => {
-    const ok = await sound.unlock();
-    if (ok) {
-      window.removeEventListener('pointerdown', onFirstGesture, true);
-      window.removeEventListener('keydown', onFirstGesture, true);
-      window.removeEventListener('touchstart', onFirstGesture, true);
+  exitMenuBackdrop.addEventListener('click', (e) => {
+    if (e.target === exitMenuBackdrop) {
+      closeExitMenu();
     }
-  };
-
-  const onFirstGesture = (): void => {
-    void tryUnlockIntroAudio();
-  };
-
-  window.addEventListener('pointerdown', onFirstGesture, { capture: true, passive: true });
-  window.addEventListener('keydown', onFirstGesture, { capture: true, passive: true });
-  window.addEventListener('touchstart', onFirstGesture, { capture: true, passive: true });
-  void tryUnlockIntroAudio();
-
-  landingAudioPill.addEventListener('click', () => {
-    void tryUnlockIntroAudio();
+  });
+  exitMenuCloseBtn.addEventListener('click', () => closeExitMenu());
+  exitMenuResumeBtn.addEventListener('click', () => closeExitMenu());
+  exitMenuFullscreenBtn.addEventListener('click', () => {
+    void toggleFullscreen();
+    closeExitMenu();
+  });
+  exitMenuHomeBtn.addEventListener('click', () => {
+    exitToLanding();
   });
 
   startMissionBtn.addEventListener('click', () => {
+    void enterFullscreen();
+    sound.setLevel('level1-lac');
     void sound.unlock();
     void launchGame();
   });
 
   resetProgressBtn.addEventListener('click', () => {
+    void enterFullscreen();
     runtime?.unmountActiveLevel();
     assessment.resetProgress();
     syncLandingProgressState();
+    sound.setLevel('level1-lac');
+    void sound.unlock();
+    void launchGame();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !exitMenuBackdrop.hidden) {
+      closeExitMenu();
+      return;
+    }
+    if (e.key.toLowerCase() !== 'f' || e.ctrlKey || e.metaKey || e.altKey) {
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+    if (isFullscreenSupported()) {
+      e.preventDefault();
+      void toggleFullscreen();
+    }
   });
 
   if (import.meta.env.DEV) {

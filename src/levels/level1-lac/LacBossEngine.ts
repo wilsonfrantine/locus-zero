@@ -1,6 +1,25 @@
 export type BossPlasmidId = 'cap-plus' | 'laci-plus' | 'promoter-plus';
 export type BossTranscriptionState = 'HIGH' | 'BASAL' | 'OFF';
 
+export const BOSS_PLASMID_IDS: readonly BossPlasmidId[] = [
+  'cap-plus',
+  'laci-plus',
+  'promoter-plus',
+];
+
+/**
+ * Embaralha os plasmídeos de resgate (Fisher–Yates) para que a opção correta caia
+ * aleatoriamente nas posições A, B ou C a cada abertura do Laboratório do Boss.
+ */
+export function getShuffledBossPlasmidOrder(rng: () => number = Math.random): BossPlasmidId[] {
+  const copy = [...BOSS_PLASMID_IDS];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 export interface LacBossState {
   glucosePulseActive: boolean;
   lactosePulseActive: boolean;

@@ -1,5 +1,11 @@
 import type { AssessmentEngine } from './AssessmentEngine';
 import type { EventBus } from './EventBus';
+import {
+  isFullscreen,
+  isFullscreenSupported,
+  onFullscreenChange,
+  toggleFullscreen,
+} from './FullscreenManager';
 import { InteractionManager } from './InteractionManager';
 import type { SoundManager } from './SoundManager';
 import type { ILevel } from '../levels/LevelInterface';
@@ -22,6 +28,7 @@ export interface GameRuntimeOptions {
   bus: EventBus;
   assessment: AssessmentEngine;
   sound: SoundManager;
+  onExitGame: () => void;
 }
 
 export interface GameRuntimeHandle {
@@ -188,7 +195,7 @@ const GAMEPLAY_SHELL_HTML = `
  * Mantido fora do bundle inicial da capa para reduzir consumo de CPU/memória no menu.
  */
 export function initGameRuntime(options: GameRuntimeOptions): GameRuntimeHandle {
-  const { app, viewportEl, bus, assessment, sound } = options;
+  const { app, viewportEl, bus, assessment, sound, onExitGame } = options;
 
   viewportEl.insertAdjacentHTML('afterbegin', GAMEPLAY_SHELL_HTML);
 
@@ -217,6 +224,12 @@ export function initGameRuntime(options: GameRuntimeOptions): GameRuntimeHandle 
     onOpenManual: () => manual.open(),
     onToggleAudio: () => sound.toggleMute(),
     initialMuted: sound.isMuted(),
+    onToggleFullscreen: () => {
+      void toggleFullscreen();
+    },
+    initialFullscreen: isFullscreen(),
+    fullscreenSupported: isFullscreenSupported(),
+    onExitGame,
     onZoomChange: (action) => {
       if (action === 'in') zoomScale = Math.min(2.4, zoomScale + 0.35);
       else if (action === 'out') zoomScale = Math.max(1, zoomScale - 0.35);
@@ -270,6 +283,10 @@ export function initGameRuntime(options: GameRuntimeOptions): GameRuntimeHandle 
   };
   applyStageTransform();
   window.addEventListener('resize', () => applyStageTransform());
+  onFullscreenChange((active) => {
+    hud.setFullscreen(active);
+    applyStageTransform();
+  });
 
   stageLayerEl.addEventListener('pointerdown', (e) => {
     stopPanInertia();
@@ -381,8 +398,13 @@ export function initGameRuntime(options: GameRuntimeOptions): GameRuntimeHandle 
       mountLevel(new LacView());
     },
     unmountActiveLevel: () => {
+      manual.reset();
+      interaction.clearSelection();
       activeLevel?.unmount();
       activeLevel = null;
+      stageSvg.innerHTML = '';
+      zoomScale = 1;
+      applyStageTransform();
     },
     runDevJump: (jump, challengeSec) => {
       const lac = new LacView();

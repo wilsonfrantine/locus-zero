@@ -14,6 +14,7 @@ import {
   type LacState,
 } from './LacEngine';
 import {
+  getShuffledBossPlasmidOrder,
   LacBossEngine,
   type BossPlasmidId,
   type LacBossState,
@@ -5373,6 +5374,8 @@ export class LacView implements ILevel {
 
   private openMutationModal(): void {
     this.bossEngine.reset();
+    this.clearBossDragCleanups();
+    this.renderBossPlasmidCards();
     this.resetBossLabUi();
     this.renderBossLabState(this.bossEngine.getState());
     this.mutationBackdropEl.hidden = false;
@@ -6149,15 +6152,23 @@ export class LacView implements ILevel {
       window.addEventListener('pointercancel', finish);
       this.bossLabCleanups.push(cleanup);
     });
+  }
+
+  private renderBossPlasmidCards(): void {
+    const order = getShuffledBossPlasmidOrder();
+    const slotBadges = ['Plasmídeo A', 'Plasmídeo B', 'Plasmídeo C'] as const;
 
     this.bossPlasmidGridEl.innerHTML = '';
-    for (const plasmid of LAC_BOSS_PLASMIDS) {
+    order.forEach((plasmidId, index) => {
+      const plasmid = LAC_BOSS_PLASMIDS.find((p) => p.id === plasmidId);
+      if (!plasmid) return;
+      const slotBadge = slotBadges[index] ?? plasmid.badge;
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'boss-plasmid-card';
       card.dataset.plasmidId = plasmid.id;
       card.innerHTML = `
-        <span class="boss-plasmid-card__badge">${plasmid.badge}</span>
+        <span class="boss-plasmid-card__badge">${slotBadge}</span>
         <strong class="boss-plasmid-card__title">${plasmid.title}</strong>
         <span class="boss-plasmid-card__sub">${plasmid.subtitle}</span>
       `;
@@ -6181,7 +6192,7 @@ export class LacView implements ILevel {
             dragging = true;
             ghostEl = document.createElement('div');
             ghostEl.className = 'boss-drag-ghost';
-            ghostEl.textContent = `${plasmid.badge} · ${plasmid.title}`;
+            ghostEl.textContent = `${slotBadge} · ${plasmid.title}`;
             document.body.appendChild(ghostEl);
           }
           if (ghostEl) {
@@ -6228,7 +6239,7 @@ export class LacView implements ILevel {
       });
 
       this.bossPlasmidGridEl.appendChild(card);
-    }
+    });
   }
 
   private resetBossLabUi(): void {

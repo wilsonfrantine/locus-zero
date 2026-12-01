@@ -28,6 +28,7 @@ export class SoundManager {
   private muted = false;
   private unlocked = false;
   private currentLevelId: string | null = null;
+  private loadingAmbientLevelId: string | null = null;
   private currentMood: 'normal' | 'surge' | 'stabilized' = 'normal';
   private activeAmbientCleanup: (() => void) | null = null;
   private ambientRequestId = 0;
@@ -167,18 +168,29 @@ export class SoundManager {
       }
       this.unlockListeners.clear();
     }
-    if (this.currentLevelId && !this.activeAmbientCleanup) {
+    if (this.currentLevelId && !this.activeAmbientCleanup && this.loadingAmbientLevelId !== this.currentLevelId) {
       void this.startAmbientForLevel(this.currentLevelId);
     }
     return true;
   }
 
   setLevel(levelId: string): void {
-    if (this.currentLevelId === levelId && this.activeAmbientCleanup) return;
+    if (
+      this.currentLevelId === levelId &&
+      (this.activeAmbientCleanup || this.loadingAmbientLevelId === levelId)
+    ) {
+      return;
+    }
     this.currentLevelId = levelId;
     if (this.unlocked) {
       void this.startAmbientForLevel(levelId);
     }
+  }
+
+  stopLevelAmbient(): void {
+    this.ambientRequestId += 1;
+    this.currentLevelId = null;
+    this.stopAmbient();
   }
 
   setDucking(ducked: boolean): void {
@@ -509,6 +521,7 @@ export class SoundManager {
   }
 
   private stopAmbient(): void {
+    this.loadingAmbientLevelId = null;
     if (this.activeAmbientCleanup) {
       this.activeAmbientCleanup();
       this.activeAmbientCleanup = null;
@@ -521,15 +534,20 @@ export class SoundManager {
     const ctx = this.ctx;
     if (!ctx || !this.ambientGain) return;
 
+    this.loadingAmbientLevelId = levelId;
     const url = `./audio/ambient-${levelId}.mp3`;
     const buffer = await this.loadMp3Buffer(ctx, url);
 
     // Garante que esta ainda é a requisição mais recente e estamos na mesma fase após o fetch assíncrono
     if (requestId !== this.ambientRequestId || this.currentLevelId !== levelId || !this.ctx || !this.ambientGain) {
+      if (requestId === this.ambientRequestId) {
+        this.loadingAmbientLevelId = null;
+      }
       return;
     }
 
     this.stopAmbient();
+    this.loadingAmbientLevelId = null;
     if (buffer) {
       this.startMp3Loop(ctx, buffer);
     } else {

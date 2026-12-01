@@ -186,6 +186,20 @@ export class BenchManual {
     this.bus.emit('manual:closed', { levelId: this.getCurrentLevelId() });
   }
 
+  reset(): void {
+    if (this.isOpen) {
+      this.close();
+    }
+    this.objective = null;
+    this.entries = [];
+    this.contextNotes = [];
+    this.clues = [];
+    this.highlightedId = null;
+    this.highlightedClueId = null;
+    this.render();
+    this.emitCount();
+  }
+
   private render(): void {
     const entriesTotal = this.entries.length + this.contextNotes.length;
     const solvedClues = this.clues.filter((c) => c.solved).length;

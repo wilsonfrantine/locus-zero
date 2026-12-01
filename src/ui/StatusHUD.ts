@@ -6,6 +6,10 @@ export interface StatusHUDOptions {
   onOpenManual: () => void;
   onToggleAudio?: () => boolean;
   initialMuted?: boolean;
+  onToggleFullscreen?: () => void;
+  initialFullscreen?: boolean;
+  fullscreenSupported?: boolean;
+  onExitGame?: () => void;
   onZoomChange?: (action: 'in' | 'out' | 'reset') => void;
   onZoomSet?: (scale: number) => void;
 }
@@ -35,8 +39,10 @@ export class StatusHUD {
   private readonly zoomSliderEl: HTMLInputElement;
   private readonly zoomResetBtnEl: HTMLButtonElement;
   private readonly audioBtnEl: HTMLButtonElement;
+  private readonly fullscreenBtnEl: HTMLButtonElement;
   private readonly manualBtnEl: HTMLButtonElement;
   private readonly manualBadgeEl: HTMLElement;
+  private readonly exitBtnEl: HTMLButtonElement;
   private readonly unsubscribers: Array<() => void> = [];
   private currentZoom = 1;
   private prevShield: number | null = null;
@@ -113,6 +119,20 @@ export class StatusHUD {
             <path class="audio-wave" d="M19.07 4.93a10 10 0 0 1 0 14.14" />
           </svg>
         </button>
+        <button type="button" class="hud-fullscreen-btn" data-fullscreen="false" aria-label="Tela cheia (F)" title="Tela cheia (F)">
+          <svg class="hud-fs-icon hud-fs-icon--enter" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 3 21 3 21 9" />
+            <polyline points="9 21 3 21 3 15" />
+            <line x1="21" y1="3" x2="14" y2="10" />
+            <line x1="3" y1="21" x2="10" y2="14" />
+          </svg>
+          <svg class="hud-fs-icon hud-fs-icon--exit" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 14 10 14 10 20" />
+            <polyline points="20 10 14 10 14 4" />
+            <line x1="14" y1="10" x2="21" y2="3" />
+            <line x1="3" y1="21" x2="10" y2="14" />
+          </svg>
+        </button>
         <button type="button" class="hud-manual-btn" data-open="false" aria-haspopup="dialog" aria-label="Abrir Lab Notes">
           <svg class="hud-notebook-icon hud-notebook-icon--closed" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
@@ -123,6 +143,13 @@ export class StatusHUD {
           </svg>
           <span class="hud-manual-btn__label">Lab Notes</span>
           <span class="hud-manual-btn__badge">0</span>
+        </button>
+        <button type="button" class="hud-exit-btn" aria-label="Opções de saída (tela cheia / menu inicial)" title="Opções de saída (tela cheia / menu inicial)">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
+          </svg>
         </button>
       </div>
     `;
@@ -147,8 +174,10 @@ export class StatusHUD {
     this.zoomSliderEl = this.root.querySelector('.hud-zoom-slider') as HTMLInputElement;
     this.zoomResetBtnEl = this.root.querySelector('.hud-zoom-reset') as HTMLButtonElement;
     this.audioBtnEl = this.root.querySelector('.hud-audio-btn') as HTMLButtonElement;
+    this.fullscreenBtnEl = this.root.querySelector('.hud-fullscreen-btn') as HTMLButtonElement;
     this.manualBtnEl = this.root.querySelector('.hud-manual-btn') as HTMLButtonElement;
     this.manualBadgeEl = this.root.querySelector('.hud-manual-btn__badge') as HTMLElement;
+    this.exitBtnEl = this.root.querySelector('.hud-exit-btn') as HTMLButtonElement;
 
     const applyZoom = (nextScale: number): void => {
       const clamped = Math.max(1, Math.min(2.4, nextScale));
@@ -229,9 +258,21 @@ export class StatusHUD {
       }
     });
 
+    if (options.fullscreenSupported === false) {
+      this.fullscreenBtnEl.hidden = true;
+    }
+    this.setFullscreen(Boolean(options.initialFullscreen));
+    this.fullscreenBtnEl.addEventListener('click', () => {
+      options.onToggleFullscreen?.();
+    });
+
     this.manualBtnEl.addEventListener('click', () => {
       this.setManualHint(false);
       options.onOpenManual();
+    });
+
+    this.exitBtnEl.addEventListener('click', () => {
+      options.onExitGame?.();
     });
 
     this.unsubscribers.push(
@@ -340,6 +381,14 @@ export class StatusHUD {
     this.audioBtnEl.dataset.muted = muted ? 'true' : 'false';
     this.audioBtnEl.setAttribute('aria-pressed', muted ? 'true' : 'false');
     this.audioBtnEl.title = muted ? 'Ativar som' : 'Silenciar som';
+  }
+
+  setFullscreen(active: boolean): void {
+    const label = active ? 'Sair da tela cheia (F)' : 'Tela cheia (F)';
+    this.fullscreenBtnEl.dataset.fullscreen = active ? 'true' : 'false';
+    this.fullscreenBtnEl.setAttribute('aria-pressed', active ? 'true' : 'false');
+    this.fullscreenBtnEl.setAttribute('aria-label', label);
+    this.fullscreenBtnEl.title = label;
   }
 
   setZoomScale(scale: number): void {
