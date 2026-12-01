@@ -105,10 +105,10 @@ Acerto na 2ª tentativa: 12 pts.
 Entrega para o Professor (Comprovante por Nível e Resumo Consolidado)
 - **Compartilhamento por Nível (`ResultCardExporter.ts` + `IntegrityHash.ts`):** Ao concluir um nível, o aluno visualiza na Tela de Vitória os dados da **tentativa atual** e informa apenas seu **Nome Completo** (salvo localmente em `localStorage` para reutilização nos níveis seguintes, sem reter dados sensíveis).
 - **Melhor Resultado Preservado:** O `AssessmentEngine.ts` persiste em `bestResults` o melhor desempenho obtido em cada nível; ao clicar em **Compartilhar Resultado**, o comprovante exportado reflete sempre o **melhor resultado** do aluno no nível (exibindo aviso na tela caso a tentativa atual seja inferior).
-- **Card PNG Escuro + Metadados Verificáveis:** O card (`1080×1350`) é renderizado em HTML5 Canvas 2D com tema escuro *InnerCell*, contendo nome, medalha, nota (`/100`), 4 pilares, tentativas, tempo, diagnóstico e resumo de erros. Em smartphones compatíveis, o botão **Compartilhar Resultado** aciona a Web Share API (`navigator.share` com arquivo `.png` + texto); em desktop/fallback, baixa o `.png` diretamente e oferece o botão **Copiar resumo**.
+- **Card PNG Escuro + Metadados Verificáveis:** O card (`1080×1350`) é renderizado em HTML5 Canvas 2D com tema escuro *Cell*, contendo nome, medalha, nota (`/100`), 4 pilares, tentativas, tempo, diagnóstico e resumo de erros. Em smartphones compatíveis, o botão **Compartilhar Resultado** aciona a Web Share API (`navigator.share` com arquivo `.png` + texto); em desktop/fallback, baixa o `.png` diretamente e oferece o botão **Copiar resumo**.
 - **Verificação em Camada Dupla (SHA-256 em TS puro):**
-  1. **Código compacto visível (`IC1-...`)** no rodapé do card e no texto-resumo, vinculando nome normalizado + nível + pilares + tentativa + tempo em segundos via SHA-256 puro (`src/core/IntegrityHash.ts`), garantindo verificação mesmo se apps como WhatsApp comprimirem a imagem.
-  2. **Chunk PNG `tEXt` (`InnerCell-Result`)** embutido antes de `IEND` com o JSON estruturado completo (`innercell-level-result/v1`) em ASCII escapado (`\uXXXX`), permitindo futura leitura em lote e exportação para CSV sem OCR quando o arquivo `.png` for entregue intacto (Classroom, Moodle ou e-mail).
+  1. **Código compacto visível (`CELL1-...`)** no rodapé do card e no texto-resumo, vinculando nome normalizado + nível + pilares + tentativa + tempo em segundos via SHA-256 puro (`src/core/IntegrityHash.ts`), garantindo verificação mesmo se apps como WhatsApp comprimirem a imagem.
+  2. **Chunk PNG `tEXt` (`Cell-Result`)** embutido antes de `IEND` com o JSON estruturado completo (`cell-level-result/v1`) em ASCII escapado (`\uXXXX`), permitindo futura leitura em lote e exportação para CSV sem OCR quando o arquivo `.png` for entregue intacto (Classroom, Moodle ou e-mail).
 - **Resumo Consolidado Final (`ReportModal.ts`):** Previsto para a conclusão dos 4 níveis da campanha, reunindo o desempenho global e nota média (0 a 10).
 
 ---
@@ -127,7 +127,7 @@ Entrega para o Professor (Comprovante por Nível e Resumo Consolidado)
   - O acionamento automático dos nudges visuais (Camada 0 diegética, Camada 1 pulso após ~6–8s e Camada 2 arco guia após ~14–16s ou 2 erros consecutivos) é um mecanismo de **clareza de fluxo e acessibilidade**: **nunca desconta pontos do score nem consome vidas**. Apenas ações inválidas após o escudo de 2 erros e reaberturas repetidas do manual impactam a rubrica.
 
 ### Itens ainda em análise para fases futuras
-- **Leitor/Verificador Docente em Lote:** ferramenta estática ou script para ler uma pasta de cards `.png` (`tEXt: InnerCell-Result`) e/ou códigos `IC1-...`, validar o SHA-256 e gerar CSV de notas.
+- **Leitor/Verificador Docente em Lote:** ferramenta estática ou script para ler uma pasta de cards `.png` (`tEXt: Cell-Result`) e/ou códigos `CELL1-...`, validar o SHA-256 e gerar CSV de notas.
 - **Variação determinística por semente:** embaralhar alternativas ou variar cepas mutantes equivalentes.
 - **Diagnóstico conceitual por `eventCode`:** recomendações personalizadas por tipo de erro no relatório final.
 - **Selo de investigação experimental:** reconhecimento qualitativo para experimentos de contraste (ex.: testar Canal de Glicose).

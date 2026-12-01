@@ -133,8 +133,8 @@ export interface StudentInfo {
 }
 
 export interface LevelSharePayload {
-  schema: 'innercell-level-result/v1';
-  app: 'InnerCell';
+  schema: 'cell-level-result/v1';
+  app: 'Cell';
   levelId: string;
   levelCode: string;
   levelTitle: string;

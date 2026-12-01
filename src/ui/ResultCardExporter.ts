@@ -247,39 +247,116 @@ function formatLocalDateTime(iso: string): string {
   return `${dd}/${mm}/${yyyy} · ${hh}:${min}`;
 }
 
-function drawInnerCellEmblem(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
+function drawCellEmblem(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
+  const s = r / 41;
   ctx.save();
+
+  // Disco citoplasmático
   ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  ctx.arc(cx, cy, 40 * s, 0, Math.PI * 2);
+  const bgGrad = ctx.createRadialGradient(cx - 6 * s, cy - 8 * s, 2 * s, cx, cy, 40 * s);
+  bgGrad.addColorStop(0, '#132944');
+  bgGrad.addColorStop(1, '#091426');
+  ctx.fillStyle = bgGrad;
   ctx.fill();
 
+  // Bicamada externa com portal no quadrante superior direito (-12° a -48°)
+  const startAngle = (-12 * Math.PI) / 180;
+  const endAngle = (-48 * Math.PI) / 180;
   const ringGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
   ringGrad.addColorStop(0, '#38bdf8');
+  ringGrad.addColorStop(0.55, '#0ea5e9');
   ringGrad.addColorStop(1, '#10b981');
-  ctx.strokeStyle = ringGrad;
-  ctx.lineWidth = 3;
-  ctx.stroke();
 
-  const s = r / 32;
   ctx.lineCap = 'round';
-  ctx.lineWidth = 4.2 * s;
-  ctx.strokeStyle = '#38bdf8';
   ctx.beginPath();
-  ctx.moveTo(cx - 14 * s, cy - 11 * s);
-  ctx.bezierCurveTo(cx - 4 * s, cy - 11 * s, cx + 4 * s, cy + 11 * s, cx + 14 * s, cy + 11 * s);
+  ctx.arc(cx, cy, r, startAngle, endAngle, false);
+  ctx.strokeStyle = ringGrad;
+  ctx.lineWidth = 3.6 * s;
   ctx.stroke();
 
-  ctx.strokeStyle = '#10b981';
+  // Folheto interno
   ctx.beginPath();
-  ctx.moveTo(cx - 14 * s, cy + 11 * s);
-  ctx.bezierCurveTo(cx - 4 * s, cy + 11 * s, cx + 4 * s, cy - 11 * s, cx + 14 * s, cy - 11 * s);
+  ctx.arc(cx, cy, 35.5 * s, startAngle, endAngle, false);
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+  ctx.lineWidth = 1.25 * s;
   ctx.stroke();
 
+  // Molécula sinalizadora entrando pelo portal
+  const portalAngle = (-30 * Math.PI) / 180;
+  const px = cx + 40 * s * Math.cos(portalAngle);
+  const py = cy + 40 * s * Math.sin(portalAngle);
   ctx.beginPath();
-  ctx.arc(cx, cy, 4.5 * s, 0, Math.PI * 2);
+  ctx.arc(px, py, 5.6 * s, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(px, py, 2.7 * s, 0, Math.PI * 2);
+  ctx.fillStyle = '#34d399';
+  ctx.fill();
+
+  // Dupla hélice entrelaçada (-32°)
+  ctx.translate(cx, cy);
+  ctx.rotate((-32 * Math.PI) / 180);
+
+  // Fita traseira
+  ctx.beginPath();
+  ctx.moveTo(12 * s, -26 * s);
+  ctx.bezierCurveTo(12 * s, -17 * s, -12 * s, -12 * s, -12 * s, 0);
+  ctx.bezierCurveTo(-12 * s, 12 * s, 12 * s, 17 * s, 12 * s, 26 * s);
+  ctx.strokeStyle = 'rgba(2, 132, 199, 0.82)';
+  ctx.lineWidth = 3.2 * s;
+  ctx.stroke();
+
+  // Pares de bases
+  const rungs: Array<{ x: number; y: number; color: string; width: number }> = [
+    { x: 8.5, y: -22, color: 'rgba(125, 211, 252, 0.58)', width: 2 },
+    { x: 7.5, y: -7, color: 'rgba(56, 189, 248, 0.72)', width: 2.1 },
+    { x: 10.5, y: 0, color: 'rgba(16, 185, 129, 0.95)', width: 2.6 },
+    { x: 7.5, y: 7, color: 'rgba(56, 189, 248, 0.72)', width: 2.1 },
+    { x: 8.5, y: 22, color: 'rgba(125, 211, 252, 0.58)', width: 2 },
+  ];
+  for (const rung of rungs) {
+    ctx.beginPath();
+    ctx.moveTo(-rung.x * s, rung.y * s);
+    ctx.lineTo(rung.x * s, rung.y * s);
+    ctx.strokeStyle = rung.color;
+    ctx.lineWidth = rung.width * s;
+    ctx.stroke();
+  }
+
+  // Recorte de profundidade nos cruzamentos
+  ctx.beginPath();
+  ctx.moveTo(-12 * s, -26 * s);
+  ctx.bezierCurveTo(-12 * s, -17 * s, 12 * s, -12 * s, 12 * s, 0);
+  ctx.bezierCurveTo(12 * s, 12 * s, -12 * s, 17 * s, -12 * s, 26 * s);
+  ctx.strokeStyle = '#0b172a';
+  ctx.lineWidth = 6.2 * s;
+  ctx.stroke();
+
+  // Fita frontal
+  const helixGrad = ctx.createLinearGradient(-12 * s, -26 * s, 12 * s, 26 * s);
+  helixGrad.addColorStop(0, '#7dd3fc');
+  helixGrad.addColorStop(0.55, '#38bdf8');
+  helixGrad.addColorStop(1, '#10b981');
+  ctx.beginPath();
+  ctx.moveTo(-12 * s, -26 * s);
+  ctx.bezierCurveTo(-12 * s, -17 * s, 12 * s, -12 * s, 12 * s, 0);
+  ctx.bezierCurveTo(12 * s, 12 * s, -12 * s, 17 * s, -12 * s, 26 * s);
+  ctx.strokeStyle = helixGrad;
+  ctx.lineWidth = 3.7 * s;
+  ctx.stroke();
+
+  // Sítio regulatório ativo no centro
+  ctx.beginPath();
+  ctx.arc(0, 0, 6.2 * s, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, 3 * s, 0, Math.PI * 2);
   ctx.fillStyle = '#fbbf24';
   ctx.fill();
+
   ctx.restore();
 }
 
@@ -530,13 +607,13 @@ export function renderResultCardCanvas(record: LevelShareRecord): HTMLCanvasElem
   const contentW = width - padX * 2; // 952
 
   // 2. Cabeçalho
-  drawInnerCellEmblem(ctx, padX + 32, 98, 32);
+  drawCellEmblem(ctx, padX + 32, 98, 32);
 
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
   ctx.font = `800 28px ${FONT_UI}`;
   ctx.fillStyle = '#f8fafc';
-  ctx.fillText('INNERCELL', padX + 80, 68);
+  ctx.fillText('CELL', padX + 80, 68);
 
   ctx.font = `700 14px ${FONT_MONO}`;
   ctx.fillStyle = '#38bdf8';
@@ -851,7 +928,7 @@ export function renderResultCardCanvas(record: LevelShareRecord): HTMLCanvasElem
   ctx.textBaseline = 'top';
   ctx.font = `700 13px ${FONT_MONO}`;
   ctx.fillStyle = '#94a3b8';
-  ctx.fillText('CÓDIGO DE VERIFICAÇÃO · INNERCELL', padX + 20, 1224);
+  ctx.fillText('CÓDIGO DE VERIFICAÇÃO · CELL', padX + 20, 1224);
 
   ctx.textAlign = 'right';
   ctx.font = `500 13px ${FONT_MONO}`;
@@ -931,7 +1008,7 @@ export async function shareOrDownloadResult(record: LevelShareRecord): Promise<S
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     const file = new File([blob], filename, { type: 'image/png' });
     const shareData: ShareData = {
-      title: `InnerCell — ${record.payload.levelTitle}`,
+      title: `Cell — ${record.payload.levelTitle}`,
       text: record.shareText,
       files: [file],
     };

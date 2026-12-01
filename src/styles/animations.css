@@ -1573,3 +1573,318 @@
 .modal-scroll-cue:not([hidden]) {
   animation: scroll-cue-bob 1.8s ease-in-out infinite;
 }
+
+/* Capa Imersiva (Landing) — Animações leves em GPU */
+@keyframes landing-hero-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes landing-float-a {
+  0% {
+    transform: translate3d(-6px, -4px, 0) rotate(-3deg);
+  }
+  100% {
+    transform: translate3d(7px, 6px, 0) rotate(3deg);
+  }
+}
+
+@keyframes landing-float-b {
+  0% {
+    transform: translate3d(6px, -5px, 0) rotate(2.5deg);
+  }
+  100% {
+    transform: translate3d(-7px, 5px, 0) rotate(-2.5deg);
+  }
+}
+
+@keyframes landing-float-c {
+  0% {
+    transform: translate3d(-4px, 5px, 0) rotate(-4deg);
+  }
+  100% {
+    transform: translate3d(5px, -6px, 0) rotate(4deg);
+  }
+}
+
+/* Dupla hélice contínua com rolagem lateral infinita e rotação 3D dos pares de bases */
+@keyframes landing-dna-wave {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-320px, 0, 0);
+  }
+}
+
+@keyframes landing-dna-drift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-320px, 0, 0);
+  }
+}
+
+@keyframes landing-dna-spin {
+  0% {
+    transform: scaleY(0);
+    opacity: 0.18;
+  }
+  6.25% {
+    transform: scaleY(0.383);
+    opacity: 0.54;
+  }
+  12.5% {
+    transform: scaleY(0.707);
+    opacity: 0.8;
+  }
+  18.75% {
+    transform: scaleY(0.924);
+    opacity: 0.96;
+  }
+  25% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  31.25% {
+    transform: scaleY(0.924);
+    opacity: 0.96;
+  }
+  37.5% {
+    transform: scaleY(0.707);
+    opacity: 0.8;
+  }
+  43.75% {
+    transform: scaleY(0.383);
+    opacity: 0.54;
+  }
+  50% {
+    transform: scaleY(0);
+    opacity: 0.18;
+  }
+  56.25% {
+    transform: scaleY(-0.383);
+    opacity: 0.54;
+  }
+  62.5% {
+    transform: scaleY(-0.707);
+    opacity: 0.8;
+  }
+  68.75% {
+    transform: scaleY(-0.924);
+    opacity: 0.96;
+  }
+  75% {
+    transform: scaleY(-1);
+    opacity: 1;
+  }
+  81.25% {
+    transform: scaleY(-0.924);
+    opacity: 0.96;
+  }
+  87.5% {
+    transform: scaleY(-0.707);
+    opacity: 0.8;
+  }
+  93.75% {
+    transform: scaleY(-0.383);
+    opacity: 0.54;
+  }
+  100% {
+    transform: scaleY(0);
+    opacity: 0.18;
+  }
+}
+
+/* Campo de partículas citoplasmáticas em 3 profundidades */
+@keyframes landing-particle-slow {
+  0% {
+    transform: translate3d(-16px, 12px, 0) scale(0.96);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(14px, -16px, 0) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-10px, 8px, 0) scale(0.98);
+    opacity: 0.78;
+  }
+}
+
+@keyframes landing-particle-drift-a {
+  0% {
+    transform: translate3d(-18px, 18px, 0);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(12px, -22px, 0);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(26px, -46px, 0);
+    opacity: 0.25;
+  }
+}
+
+@keyframes landing-particle-drift-b {
+  0% {
+    transform: translate3d(20px, 22px, 0);
+    opacity: 0.3;
+  }
+  50% {
+    transform: translate3d(-14px, -16px, 0);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(-28px, -42px, 0);
+    opacity: 0.25;
+  }
+}
+
+@keyframes landing-particle-drift-c {
+  0% {
+    transform: translate3d(-12px, 26px, 0) scale(0.85);
+    opacity: 0.25;
+  }
+  45% {
+    transform: translate3d(10px, -12px, 0) scale(1.1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(24px, -52px, 0) scale(0.8);
+    opacity: 0.15;
+  }
+}
+
+/* Holding / Loading ao entrar na célula */
+@keyframes landing-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes landing-holding-sweep {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+  }
+  100% {
+    transform: translate3d(240%, 0, 0);
+  }
+}
+
+.landing-screen .landing-hero__title {
+  animation: landing-hero-enter 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.landing-screen .landing-hero__actions {
+  animation: landing-hero-enter 560ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+}
+
+.landing-float-a,
+.landing-float-b,
+.landing-float-c {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.landing-float-a {
+  animation: landing-float-a 11s ease-in-out infinite alternate;
+}
+
+.landing-float-b {
+  animation: landing-float-b 13s ease-in-out infinite alternate;
+}
+
+.landing-float-c {
+  animation: landing-float-c 9.5s ease-in-out infinite alternate;
+}
+
+.landing-dna-back,
+.landing-dna-front {
+  animation: landing-dna-wave 11s linear infinite;
+  will-change: transform;
+}
+
+.landing-dna-rungs {
+  animation: landing-dna-drift 22s linear infinite;
+  will-change: transform;
+}
+
+.landing-dna-rung {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: landing-dna-spin 22s linear infinite;
+  will-change: transform, opacity;
+}
+
+.landing-particle-slow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: landing-particle-slow 22s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.landing-particle-drift-a {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: landing-particle-drift-a 14s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.landing-particle-drift-b {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: landing-particle-drift-b 15s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.landing-particle-drift-c {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: landing-particle-drift-c 10.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.landing-screen[data-loading="true"] .btn-start-game__spinner {
+  animation: landing-spin 0.85s linear infinite;
+}
+
+.landing-screen[data-loading="true"] .landing-holding-bar__fill {
+  animation: landing-holding-sweep 1.15s ease-in-out infinite;
+}
+
+/* Pausa todas as animações da capa assim que o jogador entra na célula */
+.landing-screen[data-hidden="true"] *,
+.landing-screen[data-hidden="true"] *::before {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-screen .landing-hero__title,
+  .landing-screen .landing-hero__actions,
+  .landing-float-a,
+  .landing-float-b,
+  .landing-float-c,
+  .landing-particle-slow,
+  .landing-particle-drift-a,
+  .landing-particle-drift-b,
+  .landing-particle-drift-c,
+  .landing-holding-bar__fill {
+    animation: none !important;
+  }
+
+  .landing-dna-back,
+  .landing-dna-front,
+  .landing-dna-rungs,
+  .landing-dna-rung {
+    animation-play-state: paused !important;
+  }
+}

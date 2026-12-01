@@ -1,8 +1,8 @@
 import type { LevelSharePayload, LevelVictoryReport } from './types';
 
-export const INTEGRITY_SALT = 'INNERCELL-2026-V1';
-export const SHARE_SCHEMA = 'innercell-level-result/v1' as const;
-export const PNG_TEXT_KEYWORD = 'InnerCell-Result';
+export const INTEGRITY_SALT = 'CELL-2026-V1';
+export const SHARE_SCHEMA = 'cell-level-result/v1' as const;
+export const PNG_TEXT_KEYWORD = 'Cell-Result';
 
 export interface CanonicalHashInputParams {
   levelCode: string;
@@ -181,12 +181,12 @@ export function getLevelShortCode(levelId: string): string {
 
 /**
  * String canônica usada no SHA-256. Intencionalmente omite `issuedAt` para que o código
- * compacto `IC1-...` e o JSON embutido no PNG sejam verificáveis de forma independente.
+ * compacto `CELL1-...` e o JSON embutido no PNG sejam verificáveis de forma independente.
  */
 export function buildCanonicalHashInput(params: CanonicalHashInputParams): string {
   const normalizedName = normalizeStudentNameForHash(params.studentName);
   const pillars = `${params.crisis}.${params.precision}.${params.autonomy}.${params.bossBonus}`;
-  return `INNERCELL-V1|${params.levelCode}|${normalizedName}|${params.total}|${pillars}|T${params.attempts}|${params.elapsedSec}S|${INTEGRITY_SALT}`;
+  return `CELL-V1|${params.levelCode}|${normalizedName}|${params.total}|${pillars}|T${params.attempts}|${params.elapsedSec}S|${INTEGRITY_SALT}`;
 }
 
 export function formatVerificationCode(
@@ -195,7 +195,7 @@ export function formatVerificationCode(
 ): string {
   const shortHash = fullHashHex.slice(0, 8).toUpperCase();
   const pillars = `${params.crisis}.${params.precision}.${params.autonomy}.${params.bossBonus}`;
-  return `IC1-${params.levelCode}-${params.total}-${pillars}-T${params.attempts}-${params.elapsedSec}S-${shortHash}`;
+  return `CELL1-${params.levelCode}-${params.total}-${pillars}-T${params.attempts}-${params.elapsedSec}S-${shortHash}`;
 }
 
 export function buildLevelSharePayload(params: {
@@ -240,7 +240,7 @@ export function buildLevelSharePayload(params: {
 
   return {
     schema: SHARE_SCHEMA,
-    app: 'InnerCell',
+    app: 'Cell',
     levelId: report.levelId,
     levelCode,
     levelTitle,
@@ -273,7 +273,7 @@ export function buildLevelSharePayload(params: {
  * Valida a integridade completa de um payload estruturado lido do chunk PNG `tEXt`.
  */
 export function verifySharePayload(payload: LevelSharePayload): boolean {
-  if (payload.schema !== SHARE_SCHEMA || payload.app !== 'InnerCell') {
+  if (payload.schema !== SHARE_SCHEMA || payload.app !== 'Cell') {
     return false;
   }
   if (!payload.studentName.trim()) {
@@ -315,7 +315,7 @@ export function verifySharePayload(payload: LevelSharePayload): boolean {
 }
 
 /**
- * Valida um código compacto `IC1-...` isolado contra o nome do aluno (resiliente à perda de metadados PNG).
+ * Valida um código compacto `CELL1-...` isolado contra o nome do aluno (resiliente à perda de metadados PNG).
  */
 export function verifyShareCode(studentName: string, code: string): boolean {
   const cleanName = studentName.trim();
@@ -324,7 +324,7 @@ export function verifyShareCode(studentName: string, code: string): boolean {
   const match = code
     .trim()
     .toUpperCase()
-    .match(/^IC1-([A-Z0-9]+)-(\d+)-(\d+)\.(\d+)\.(\d+)\.(\d+)-T(\d+)-(\d+)S-([A-F0-9]{8})$/);
+    .match(/^CELL1-([A-Z0-9]+)-(\d+)-(\d+)\.(\d+)\.(\d+)\.(\d+)-T(\d+)-(\d+)S-([A-F0-9]{8})$/);
   if (!match) return false;
 
   const [, levelCode, totalStr, crisisStr, precisionStr, autonomyStr, bossStr, attemptsStr, elapsedStr, shortHash] =
@@ -357,7 +357,7 @@ export function buildShareSummaryText(payload: LevelSharePayload): string {
   const medalLabel = MEDAL_LABELS[payload.score.medal];
   const timeLabel = formatSecondsCompact(payload.metrics.elapsedSec);
   return [
-    `InnerCell — ${payload.levelTitle}`,
+    `Cell — ${payload.levelTitle}`,
     `Estudante: ${payload.studentName}`,
     `Nota: ${payload.score.total}/100 pts (${medalLabel}) · ${payload.metrics.attempts}ª tentativa · Tempo: ${timeLabel}`,
     `Código: ${payload.verificationCode}`,
@@ -373,5 +373,5 @@ export function buildShareFilename(payload: LevelSharePayload): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 28);
   const suffix = asciiSlug || 'estudante';
-  return `InnerCell-${payload.levelCode}-${suffix}.png`;
+  return `Cell-${payload.levelCode}-${suffix}.png`;
 }

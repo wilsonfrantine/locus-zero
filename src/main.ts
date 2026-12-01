@@ -4,14 +4,9 @@ import './styles/layout.css';
 
 import { AssessmentEngine } from './core/AssessmentEngine';
 import { EventBus } from './core/EventBus';
-import { InteractionManager } from './core/InteractionManager';
+import type { DevJumpMode, GameRuntimeHandle } from './core/GameRuntime';
 import { SoundManager } from './core/SoundManager';
 import type { StorageAdapter } from './core/types';
-import type { ILevel } from './levels/LevelInterface';
-import { LacView } from './levels/level1-lac/LacView';
-import { BenchManual } from './ui/BenchManual';
-import { MolecularPool } from './ui/MolecularPool';
-import { StatusHUD } from './ui/StatusHUD';
 
 function createLocalStorageAdapter(): StorageAdapter {
   const memoryFallback = new Map<string, string>();
@@ -41,6 +36,164 @@ function createLocalStorageAdapter(): StorageAdapter {
   };
 }
 
+/**
+ * Gera a dupla hélice vetorial periódica (λ = 320, amplitude = 34) para animação
+ * pura em GPU (rolagem infinita + rotação 3D dos pares de bases sincronizada).
+ */
+function buildLandingDnaSvg(): string {
+  const LAMBDA = 320;
+  const HALF = LAMBDA / 2; // 160
+  const Q = LAMBDA / 4; // 80
+  const AMP = 34;
+  const C1X = 27.2; // 0.34 * Q
+  const C1Y = 18.16; // 0.534 * AMP
+  const C2X = 51.2; // 0.64 * Q
+  const C2Y = AMP;
+
+  const backSegments: string[] = [];
+  const frontSegments: string[] = [];
+
+  for (let xk = -LAMBDA; xk <= 1600; xk += HALF) {
+    backSegments.push(
+      `M ${xk - Q} ${C2Y} C ${xk - C2X} ${C2Y}, ${xk - C1X} ${C1Y}, ${xk} 0 C ${xk + C1X} -${C1Y}, ${xk + C2X} -${C2Y}, ${xk + Q} -${C2Y}`,
+    );
+    frontSegments.push(
+      `M ${xk - Q} -${C2Y} C ${xk - C2X} -${C2Y}, ${xk - C1X} -${C1Y}, ${xk} 0 C ${xk + C1X} ${C1Y}, ${xk + C2X} ${C2Y}, ${xk + Q} ${C2Y}`,
+    );
+  }
+
+  const pairPalettes: Array<[string, string]> = [
+    ['#7dd3fc', '#38bdf8'],
+    ['#38bdf8', '#0ea5e9'],
+  ];
+
+  const rungs: string[] = [];
+  const RUNG_STEP = 32; // 10 pares de bases por volta de 320px (geometria B-DNA)
+  let pairIndex = 0;
+  for (let x = -LAMBDA; x <= 1568; x += RUNG_STEP) {
+    const phasePos = ((x % LAMBDA) + LAMBDA) % LAMBDA;
+    const delaySec = ((phasePos / LAMBDA) * 22).toFixed(3);
+    const [topColor, bottomColor] = pairPalettes[pairIndex % pairPalettes.length];
+    pairIndex += 1;
+
+    rungs.push(
+      `<g transform="translate(${x}, 0)">
+        <g class="landing-dna-rung" style="animation-delay: -${delaySec}s">
+          <line x1="0" y1="-31.5" x2="0" y2="-2" stroke="${topColor}" stroke-opacity="0.52" stroke-width="2.1" stroke-linecap="round" />
+          <line x1="0" y1="2" x2="0" y2="31.5" stroke="${bottomColor}" stroke-opacity="0.52" stroke-width="2.1" stroke-linecap="round" />
+          <circle cx="0" cy="0" r="1.2" fill="#bae6fd" fill-opacity="0.48" />
+        </g>
+      </g>`,
+    );
+  }
+
+  const backPath = backSegments.join(' ');
+  const frontPath = frontSegments.join(' ');
+
+  return `
+    <g transform="translate(0, 588) rotate(-2.2 600 0)" class="landing-dna-assembly">
+      <g class="landing-dna-back">
+        <path d="${backPath}" fill="none" stroke="#0284c7" stroke-opacity="0.44" stroke-width="2.9" stroke-linecap="round" />
+      </g>
+      <g class="landing-dna-rungs">
+        ${rungs.join('')}
+      </g>
+      <g class="landing-dna-front">
+        <path d="${frontPath}" fill="none" stroke="#081224" stroke-opacity="0.72" stroke-width="7.2" stroke-linecap="round" />
+        <path d="${frontPath}" fill="none" stroke="url(#landing-dna-front-grad)" stroke-width="3.9" stroke-linecap="round" />
+      </g>
+    </g>
+  `;
+}
+
+/**
+ * Gera campo determinístico de partículas citoplasmáticas em 3 profundidades (GPU-only).
+ */
+function buildLandingParticlesSvg(): string {
+  const farOrbs: Array<{ cx: number; cy: number; r: number; fill: string; dur: number; delay: number }> = [
+    { cx: 115, cy: 170, r: 34, fill: 'url(#landing-bokeh-cyan)', dur: 22, delay: -4 },
+    { cx: 310, cy: 460, r: 28, fill: 'url(#landing-bokeh-emerald)', dur: 25, delay: -11 },
+    { cx: 540, cy: 145, r: 24, fill: 'url(#landing-bokeh-indigo)', dur: 20, delay: -7 },
+    { cx: 785, cy: 485, r: 32, fill: 'url(#landing-bokeh-cyan)', dur: 24, delay: -15 },
+    { cx: 1055, cy: 185, r: 38, fill: 'url(#landing-bokeh-emerald)', dur: 26, delay: -9 },
+    { cx: 1125, cy: 470, r: 26, fill: 'url(#landing-bokeh-indigo)', dur: 19, delay: -3 },
+    { cx: 205, cy: 315, r: 20, fill: 'url(#landing-bokeh-indigo)', dur: 23, delay: -14 },
+    { cx: 935, cy: 310, r: 22, fill: 'url(#landing-bokeh-cyan)', dur: 21, delay: -6 },
+  ];
+
+  const midMotes: Array<{
+    cx: number;
+    cy: number;
+    r: number;
+    color: string;
+    op: number;
+    kind: 'dot' | 'ring' | 'hex';
+    cls: 'landing-particle-drift-a' | 'landing-particle-drift-b';
+    dur: number;
+    delay: number;
+  }> = [
+    { cx: 74, cy: 142, r: 2.6, color: '#38bdf8', op: 0.48, kind: 'dot', cls: 'landing-particle-drift-a', dur: 13, delay: -2 },
+    { cx: 162, cy: 505, r: 4.4, color: '#34d399', op: 0.34, kind: 'ring', cls: 'landing-particle-drift-b', dur: 16, delay: -8 },
+    { cx: 248, cy: 198, r: 3.6, color: '#fbbf24', op: 0.36, kind: 'hex', cls: 'landing-particle-drift-a', dur: 14, delay: -5 },
+    { cx: 288, cy: 368, r: 2.3, color: '#7dd3fc', op: 0.44, kind: 'dot', cls: 'landing-particle-drift-b', dur: 12, delay: -10 },
+    { cx: 368, cy: 120, r: 2.8, color: '#a78bfa', op: 0.38, kind: 'dot', cls: 'landing-particle-drift-a', dur: 15, delay: -4 },
+    { cx: 412, cy: 522, r: 4.2, color: '#38bdf8', op: 0.3, kind: 'ring', cls: 'landing-particle-drift-b', dur: 17, delay: -12 },
+    { cx: 486, cy: 252, r: 2.1, color: '#34d399', op: 0.38, kind: 'dot', cls: 'landing-particle-drift-a', dur: 13, delay: -7 },
+    { cx: 562, cy: 495, r: 3.4, color: '#fbbf24', op: 0.32, kind: 'hex', cls: 'landing-particle-drift-b', dur: 15, delay: -3 },
+    { cx: 644, cy: 128, r: 2.4, color: '#7dd3fc', op: 0.42, kind: 'dot', cls: 'landing-particle-drift-a', dur: 14, delay: -9 },
+    { cx: 708, cy: 515, r: 2.5, color: '#a78bfa', op: 0.38, kind: 'dot', cls: 'landing-particle-drift-b', dur: 12, delay: -6 },
+    { cx: 762, cy: 178, r: 4.5, color: '#34d399', op: 0.32, kind: 'ring', cls: 'landing-particle-drift-a', dur: 16, delay: -11 },
+    { cx: 834, cy: 382, r: 2.3, color: '#38bdf8', op: 0.44, kind: 'dot', cls: 'landing-particle-drift-b', dur: 11, delay: -4 },
+    { cx: 892, cy: 138, r: 3.5, color: '#fbbf24', op: 0.36, kind: 'hex', cls: 'landing-particle-drift-a', dur: 15, delay: -13 },
+    { cx: 954, cy: 482, r: 2.6, color: '#7dd3fc', op: 0.42, kind: 'dot', cls: 'landing-particle-drift-b', dur: 13, delay: -2 },
+    { cx: 1018, cy: 294, r: 4.2, color: '#a78bfa', op: 0.32, kind: 'ring', cls: 'landing-particle-drift-a', dur: 17, delay: -8 },
+    { cx: 1086, cy: 146, r: 2.5, color: '#34d399', op: 0.46, kind: 'dot', cls: 'landing-particle-drift-b', dur: 12, delay: -5 },
+    { cx: 1138, cy: 386, r: 3.4, color: '#38bdf8', op: 0.36, kind: 'hex', cls: 'landing-particle-drift-a', dur: 14, delay: -10 },
+    { cx: 124, cy: 416, r: 2.2, color: '#fbbf24', op: 0.42, kind: 'dot', cls: 'landing-particle-drift-b', dur: 11, delay: -7 },
+  ];
+
+  const nearSparkles: Array<{ cx: number; cy: number; r: number; color: string; dur: number; delay: number }> = [
+    { cx: 98, cy: 262, r: 2.2, color: '#7dd3fc', dur: 9.5, delay: -1.5 },
+    { cx: 226, cy: 472, r: 1.8, color: '#6ee7b7', dur: 11, delay: -6.2 },
+    { cx: 344, cy: 288, r: 2.4, color: '#fde68a', dur: 10, delay: -3.8 },
+    { cx: 458, cy: 158, r: 1.7, color: '#7dd3fc', dur: 12.5, delay: -8.1 },
+    { cx: 742, cy: 116, r: 2.1, color: '#6ee7b7', dur: 10.5, delay: -4.4 },
+    { cx: 868, cy: 446, r: 2.5, color: '#7dd3fc', dur: 9.8, delay: -7.3 },
+    { cx: 988, cy: 214, r: 1.9, color: '#c4b5fd', dur: 11.8, delay: -2.9 },
+    { cx: 1148, cy: 256, r: 2.3, color: '#fde68a', dur: 10.2, delay: -5.6 },
+  ];
+
+  const orbsMarkup = farOrbs
+    .map(
+      (o) =>
+        `<g transform="translate(${o.cx}, ${o.cy})"><circle class="landing-particle-slow" cx="0" cy="0" r="${o.r}" fill="${o.fill}" style="animation-duration: ${o.dur}s; animation-delay: ${o.delay}s" /></g>`,
+    )
+    .join('');
+
+  const motesMarkup = midMotes
+    .map((m) => {
+      let shape = `<circle cx="0" cy="0" r="${m.r}" fill="${m.color}" fill-opacity="${m.op}" />`;
+      if (m.kind === 'ring') {
+        shape = `<circle cx="0" cy="0" r="${m.r}" fill="none" stroke="${m.color}" stroke-opacity="${m.op}" stroke-width="1.4" />`;
+      } else if (m.kind === 'hex') {
+        const s = m.r;
+        const pts = `0,${-s} ${(s * 0.87).toFixed(1)},${(-s * 0.5).toFixed(1)} ${(s * 0.87).toFixed(1)},${(s * 0.5).toFixed(1)} 0,${s} ${(-s * 0.87).toFixed(1)},${(s * 0.5).toFixed(1)} ${(-s * 0.87).toFixed(1)},${(-s * 0.5).toFixed(1)}`;
+        shape = `<polygon points="${pts}" fill="${m.color}" fill-opacity="${m.op}" />`;
+      }
+      return `<g transform="translate(${m.cx}, ${m.cy})"><g class="${m.cls}" style="animation-duration: ${m.dur}s; animation-delay: ${m.delay}s">${shape}</g></g>`;
+    })
+    .join('');
+
+  const sparklesMarkup = nearSparkles
+    .map(
+      (s) =>
+        `<g transform="translate(${s.cx}, ${s.cy})"><circle class="landing-particle-drift-c" cx="0" cy="0" r="${s.r}" fill="${s.color}" fill-opacity="0.58" style="animation-duration: ${s.dur}s; animation-delay: ${s.delay}s" /></g>`,
+    )
+    .join('');
+
+  return `<g class="landing-particles-layer">${orbsMarkup}${motesMarkup}${sparklesMarkup}</g>`;
+}
+
 function bootstrap(): void {
   const app = document.getElementById('app');
   if (!app) {
@@ -50,166 +203,107 @@ function bootstrap(): void {
   const bus = new EventBus();
   const storage = createLocalStorageAdapter();
   const assessment = new AssessmentEngine(storage);
-  const interaction = new InteractionManager(bus);
   const sound = new SoundManager({ bus, storage });
-
-  let activeLevelId = assessment.getState().currentLevelId ?? 'level1-lac';
-  let activeLevel: ILevel | null = null;
 
   app.innerHTML = `
     <div class="cell-viewport" data-environment="cytoplasm">
-      <div class="cell-bg-layer" aria-hidden="true">
-        <svg class="cell-bg-svg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+      <section class="landing-screen" id="landing-screen" aria-labelledby="landing-title">
+        <svg class="landing-scene-svg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
           <defs>
-            <!-- Padrão denso de macromoléculas e ribossomos de fundo (custo único de tile, baixo contraste para não competir com o palco) -->
-            <pattern id="cyto-granules" width="160" height="160" patternUnits="userSpaceOnUse">
-              <circle cx="16" cy="22" r="1.4" fill="#94a3b8" fill-opacity="0.14" />
-              <circle cx="48" cy="14" r="2.2" fill="#64748b" fill-opacity="0.12" />
-              <circle cx="52" cy="17" r="1.5" fill="#64748b" fill-opacity="0.1" />
-              <circle cx="88" cy="36" r="1.1" fill="#38bdf8" fill-opacity="0.1" />
-              <circle cx="122" cy="20" r="2.6" fill="#475569" fill-opacity="0.13" />
-              <circle cx="28" cy="74" r="1.8" fill="#64748b" fill-opacity="0.11" />
-              <circle cx="72" cy="84" r="3" fill="#334155" fill-opacity="0.16" />
-              <circle cx="77" cy="82" r="2" fill="#475569" fill-opacity="0.14" />
-              <circle cx="114" cy="68" r="1.2" fill="#10b981" fill-opacity="0.09" />
-              <circle cx="146" cy="96" r="1.6" fill="#94a3b8" fill-opacity="0.11" />
-              <circle cx="18" cy="126" r="2.4" fill="#475569" fill-opacity="0.13" />
-              <circle cx="58" cy="138" r="1.1" fill="#7dd3fc" fill-opacity="0.09" />
-              <circle cx="102" cy="132" r="2.8" fill="#334155" fill-opacity="0.15" />
-              <circle cx="138" cy="144" r="1.3" fill="#94a3b8" fill-opacity="0.12" />
-              <path d="M 32 48 Q 40 42 46 50" fill="none" stroke="#64748b" stroke-opacity="0.1" stroke-width="1.2" stroke-linecap="round" />
-              <path d="M 118 106 Q 128 112 136 104" fill="none" stroke="#38bdf8" stroke-opacity="0.08" stroke-width="1.1" stroke-linecap="round" />
-            </pattern>
-            <radialGradient id="cyto-depth-light" cx="50%" cy="54%" r="62%">
-              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.09" />
-              <stop offset="55%" stop-color="#1e293b" stop-opacity="0.04" />
-              <stop offset="100%" stop-color="#020617" stop-opacity="0.28" />
+            <radialGradient id="landing-focal-halo" cx="50%" cy="44%" r="44%">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.14" />
+              <stop offset="52%" stop-color="#10b981" stop-opacity="0.06" />
+              <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
             </radialGradient>
-            <radialGradient id="bokeh-cyan">
-              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.17" />
-              <stop offset="48%" stop-color="#38bdf8" stop-opacity="0.06" />
+            <radialGradient id="landing-bokeh-cyan">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.22" />
+              <stop offset="52%" stop-color="#38bdf8" stop-opacity="0.07" />
               <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
             </radialGradient>
-            <radialGradient id="bokeh-emerald">
-              <stop offset="0%" stop-color="#10b981" stop-opacity="0.14" />
-              <stop offset="48%" stop-color="#10b981" stop-opacity="0.05" />
+            <radialGradient id="landing-bokeh-emerald">
+              <stop offset="0%" stop-color="#10b981" stop-opacity="0.2" />
+              <stop offset="52%" stop-color="#10b981" stop-opacity="0.06" />
               <stop offset="100%" stop-color="#10b981" stop-opacity="0" />
             </radialGradient>
-            <radialGradient id="bokeh-indigo">
-              <stop offset="0%" stop-color="#818cf8" stop-opacity="0.15" />
-              <stop offset="48%" stop-color="#6366f1" stop-opacity="0.05" />
+            <radialGradient id="landing-bokeh-indigo">
+              <stop offset="0%" stop-color="#818cf8" stop-opacity="0.2" />
+              <stop offset="52%" stop-color="#6366f1" stop-opacity="0.06" />
               <stop offset="100%" stop-color="#6366f1" stop-opacity="0" />
             </radialGradient>
-            <radialGradient id="bokeh-slate">
-              <stop offset="0%" stop-color="#94a3b8" stop-opacity="0.12" />
-              <stop offset="55%" stop-color="#64748b" stop-opacity="0.04" />
-              <stop offset="100%" stop-color="#475569" stop-opacity="0" />
-            </radialGradient>
+            <linearGradient id="landing-membrane-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#facc15" stop-opacity="0.05" />
+              <stop offset="28%" stop-color="#fde047" stop-opacity="0.2" />
+              <stop offset="50%" stop-color="#fef08a" stop-opacity="0.26" />
+              <stop offset="72%" stop-color="#fde047" stop-opacity="0.2" />
+              <stop offset="100%" stop-color="#facc15" stop-opacity="0.05" />
+            </linearGradient>
+            <linearGradient id="landing-dna-front-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.45" />
+              <stop offset="35%" stop-color="#7dd3fc" stop-opacity="0.72" />
+              <stop offset="68%" stop-color="#38bdf8" stop-opacity="0.66" />
+              <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0.45" />
+            </linearGradient>
           </defs>
-          <rect width="1200" height="700" fill="url(#cyto-depth-light)" />
-          <rect width="1200" height="700" fill="url(#cyto-granules)" />
 
-          <!-- Malha citoesquelética sutil -->
-          <g aria-hidden="true">
-            <path class="ambient-filament" d="M -40 210 Q 320 175 680 235 T 1240 195" fill="none" stroke="#94a3b8" stroke-opacity="0.07" stroke-width="1.4" />
-            <path class="ambient-filament" d="M -40 560 Q 390 595 760 545 T 1240 575" fill="none" stroke="#38bdf8" stroke-opacity="0.06" stroke-width="1.2" />
-            <path class="ambient-filament" d="M -20 390 Q 280 350 590 405 T 1220 370" fill="none" stroke="#64748b" stroke-opacity="0.055" stroke-width="1.2" />
-            <path class="ambient-filament" d="M 160 -20 Q 220 260 180 720" fill="none" stroke="#94a3b8" stroke-opacity="0.045" stroke-width="1.1" />
-            <path class="ambient-filament" d="M 980 -10 Q 920 310 1030 720" fill="none" stroke="#7dd3fc" stroke-opacity="0.04" stroke-width="1.1" />
-            <path class="ambient-filament" d="M 520 140 Q 470 410 560 720" fill="none" stroke="#64748b" stroke-opacity="0.038" stroke-width="1" />
+          <!-- Halo central sutil para foco tipográfico -->
+          <ellipse cx="600" cy="315" rx="450" ry="250" fill="url(#landing-focal-halo)" />
+
+          <!-- Retícula microscópica discreta -->
+          <g fill="none" stroke-linecap="round">
+            <circle cx="600" cy="320" r="248" stroke="#38bdf8" stroke-opacity="0.065" stroke-width="1" stroke-dasharray="4 10" />
+            <circle cx="600" cy="320" r="345" stroke="#94a3b8" stroke-opacity="0.05" stroke-width="1" stroke-dasharray="2 14" />
           </g>
 
-          <!-- Plano distante: macromoléculas e grânulos de inclusão desfocados (sem filtro, 60 fps) -->
-          <g class="ambient-organelle">
-            <circle cx="140" cy="280" r="42" fill="url(#bokeh-cyan)" />
-            <circle cx="480" cy="590" r="48" fill="url(#bokeh-indigo)" />
-            <circle cx="960" cy="240" r="44" fill="url(#bokeh-emerald)" />
-            <circle cx="1090" cy="540" r="54" fill="url(#bokeh-cyan)" />
-            <circle cx="290" cy="520" r="36" fill="url(#bokeh-emerald)" />
-            <circle cx="760" cy="340" r="38" fill="url(#bokeh-indigo)" />
-            <circle cx="610" cy="495" r="46" fill="url(#bokeh-slate)" />
-            <circle cx="80" cy="445" r="34" fill="url(#bokeh-slate)" />
-            <circle cx="1140" cy="310" r="36" fill="url(#bokeh-slate)" />
-            <!-- Silhuetas sutis de ribossomos e complexos proteicos ao fundo -->
-            <g fill="#64748b" fill-opacity="0.14">
-              <ellipse cx="220" cy="295" rx="9" ry="6" transform="rotate(-18 220 295)" />
-              <ellipse cx="228" cy="291" rx="6" ry="4.5" transform="rotate(-18 228 291)" />
-              <ellipse cx="890" cy="275" rx="10" ry="6.5" transform="rotate(22 890 275)" />
-              <ellipse cx="881" cy="271" rx="6.5" ry="4.5" transform="rotate(22 881 271)" />
-              <ellipse cx="360" cy="615" rx="11" ry="7" transform="rotate(12 360 615)" />
-              <ellipse cx="369" cy="611" rx="7" ry="5" transform="rotate(12 369 611)" />
-              <ellipse cx="950" cy="595" rx="9.5" ry="6" transform="rotate(-25 950 595)" />
-              <ellipse cx="942" cy="591" rx="6" ry="4" transform="rotate(-25 942 591)" />
+          <!-- Partículas citoplasmáticas móveis em 3 profundidades -->
+          ${buildLandingParticlesSvg()}
+
+          <!-- Bicamada lipídica periférica superior + canais translúcidos -->
+          <g class="landing-scene-membrane">
+            <path d="M -40 104 Q 600 -20 1240 108" fill="none" stroke="url(#landing-membrane-grad)" stroke-width="15" stroke-linecap="round" />
+            <path d="M -40 97 Q 600 -27 1240 101" fill="none" stroke="#fef08a" stroke-opacity="0.2" stroke-width="1.5" />
+            <path d="M -40 111 Q 600 -13 1240 115" fill="none" stroke="#fde047" stroke-opacity="0.15" stroke-width="1.3" />
+            <g transform="translate(210, 40) rotate(-8)" opacity="0.26">
+              <rect x="-18" y="-14" width="13" height="28" rx="6" fill="#0ea5e9" stroke="#7dd3fc" stroke-width="1.1" />
+              <rect x="5" y="-14" width="13" height="28" rx="6" fill="#0ea5e9" stroke="#7dd3fc" stroke-width="1.1" />
+              <circle cx="0" cy="-22" r="3.2" fill="#fbbf24" fill-opacity="0.7" />
+            </g>
+            <g transform="translate(990, 42) rotate(8)" opacity="0.24">
+              <rect x="-17" y="-14" width="12" height="28" rx="6" fill="#10b981" stroke="#6ee7b7" stroke-width="1.1" />
+              <rect x="5" y="-14" width="12" height="28" rx="6" fill="#10b981" stroke="#6ee7b7" stroke-width="1.1" />
+              <circle cx="0" cy="24" r="3" fill="#38bdf8" fill-opacity="0.7" />
             </g>
           </g>
 
-          <!-- Plano intermediário: adensamento citoplasmático suave com deriva oposta -->
-          <g class="ambient-organelle-reverse">
-            <circle cx="210" cy="360" r="20" fill="url(#bokeh-cyan)" />
-            <circle cx="620" cy="250" r="24" fill="url(#bokeh-cyan)" />
-            <circle cx="880" cy="610" r="28" fill="url(#bokeh-indigo)" />
-            <circle cx="1020" cy="380" r="21" fill="url(#bokeh-emerald)" />
-            <circle cx="85" cy="615" r="26" fill="url(#bokeh-indigo)" />
-            <circle cx="410" cy="295" r="18" fill="url(#bokeh-emerald)" />
-            <circle cx="545" cy="365" r="22" fill="url(#bokeh-slate)" />
-            <circle cx="790" cy="520" r="24" fill="url(#bokeh-slate)" />
-
-            <!-- Partículas solúveis e complexos de fundo (baixo contraste para manter foco nas peças do jogo) -->
-            <g fill="#7dd3fc" fill-opacity="0.16">
-              <circle cx="330" cy="410" r="2.4" />
-              <circle cx="520" cy="635" r="2.2" />
-              <circle cx="140" cy="345" r="2" />
-              <circle cx="1065" cy="425" r="2.3" />
+          <!-- Silhuetas moleculares chave-fechadura sutis nas margens -->
+          <g transform="translate(128, 240)" opacity="0.28">
+            <g class="landing-float-a">
+              <path d="M -28 -18 C -28 -36, 18 -38, 28 -16 C 34 -3, 24 14, 12 16 L 10 3 L -6 3 L -8 16 C -22 14, -28 2, -28 -18 Z" fill="#10b981" fill-opacity="0.32" stroke="#34d399" stroke-opacity="0.52" stroke-width="1.8" />
+              <circle cx="2" cy="-14" r="4.5" fill="#fbbf24" fill-opacity="0.65" />
             </g>
-            <g fill="#94a3b8" fill-opacity="0.18">
-              <circle cx="710" cy="470" r="2.1" />
-              <circle cx="165" cy="465" r="2" />
-              <circle cx="445" cy="535" r="2.6" />
-              <circle cx="660" cy="315" r="2.2" />
-              <circle cx="920" cy="410" r="1.9" />
-              <circle cx="275" cy="255" r="2.3" />
+          </g>
+          <g transform="translate(185, 415)" opacity="0.22">
+            <g class="landing-float-b">
+              <path d="M -34 6 C -38 -18, -14 -34, 10 -28 C 32 -22, 42 2, 32 22 C 22 38, -8 38, -24 26 C -30 21, -32 14, -34 6 Z" fill="#6366f1" fill-opacity="0.28" stroke="#818cf8" stroke-opacity="0.45" stroke-width="1.6" />
+              <circle cx="10" cy="-6" r="7" fill="#38bdf8" fill-opacity="0.26" />
             </g>
-            <g fill="#6ee7b7" fill-opacity="0.14">
-              <circle cx="845" cy="295" r="2.5" />
-              <circle cx="390" cy="345" r="2.1" />
-              <circle cx="1115" cy="605" r="2.4" />
+          </g>
+          <g transform="translate(1068, 248)" opacity="0.28">
+            <g class="landing-float-b">
+              <path d="M -26 -20 C -14 -34, 16 -34, 26 -18 C 34 -4, 28 16, 14 22 L 8 6 L -8 6 L -14 22 C -28 16, -34 -4, -26 -20 Z" fill="#f43f5e" fill-opacity="0.28" stroke="#fb7185" stroke-opacity="0.48" stroke-width="1.8" />
+              <circle cx="0" cy="-12" r="4" fill="#0f172a" fill-opacity="0.55" stroke="#fb7185" stroke-opacity="0.4" stroke-width="1.2" />
             </g>
-            <g fill="#a5b4fc" fill-opacity="0.15">
-              <circle cx="990" cy="495" r="2.4" />
-              <circle cx="615" cy="580" r="2.2" />
-              <circle cx="110" cy="540" r="2" />
+          </g>
+          <g transform="translate(1018, 405)" opacity="0.24">
+            <g class="landing-float-c">
+              <path d="M -32 6 Q -16 -14 0 4 T 32 2" fill="none" stroke="#a78bfa" stroke-opacity="0.62" stroke-width="3.2" stroke-linecap="round" />
+              <circle cx="32" cy="2" r="3.2" fill="#c4b5fd" fill-opacity="0.68" />
             </g>
           </g>
 
-          <!-- Plano mais ágil: micropartículas dinâmicas no fluido celular -->
-          <g class="ambient-organelle-fast">
-            <circle cx="195" cy="245" r="1.9" fill="#7dd3fc" fill-opacity="0.22" />
-            <circle cx="465" cy="390" r="1.7" fill="#6ee7b7" fill-opacity="0.19" />
-            <circle cx="735" cy="275" r="2.1" fill="#94a3b8" fill-opacity="0.22" />
-            <circle cx="910" cy="465" r="1.8" fill="#7dd3fc" fill-opacity="0.2" />
-            <circle cx="315" cy="585" r="2" fill="#a5b4fc" fill-opacity="0.2" />
-            <circle cx="1045" cy="295" r="1.7" fill="#94a3b8" fill-opacity="0.21" />
-            <circle cx="640" cy="645" r="1.9" fill="#6ee7b7" fill-opacity="0.18" />
-          </g>
-
+          <!-- Dupla hélice contínua com rotação 3D dos pares de bases -->
+          ${buildLandingDnaSvg()}
         </svg>
-      </div>
 
-      <main class="stage-layer" id="stage-layer">
-        <svg
-          id="molecular-stage"
-          class="molecular-stage"
-          viewBox="0 0 1200 700"
-          preserveAspectRatio="xMidYMid meet"
-          overflow="visible"
-          role="img"
-          aria-label="Ambiente celular interativo"
-        ></svg>
-      </main>
-
-      <div class="hud-layer" id="hud-layer"></div>
-
-      <section class="landing-screen" id="landing-screen" aria-labelledby="landing-title">
         <button type="button" class="landing-audio-pill" id="landing-audio-pill" aria-label="Ativar trilha sonora do menu">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
@@ -218,41 +312,32 @@ function bootstrap(): void {
           </svg>
           <span>Ativar trilha sonora</span>
         </button>
-        <div class="landing-card">
-          <div class="landing-logo">
-            <svg class="landing-emblem" viewBox="0 0 72 72" aria-hidden="true">
-              <defs>
-                <linearGradient id="logo-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#38bdf8" />
-                  <stop offset="100%" stop-color="#10b981" />
-                </linearGradient>
-              </defs>
-              <circle cx="36" cy="36" r="31" fill="rgba(15, 23, 42, 0.55)" stroke="url(#logo-ring-grad)" stroke-width="2.2" stroke-opacity="0.85" />
-              <circle cx="36" cy="36" r="26" fill="none" stroke="#38bdf8" stroke-width="1" stroke-dasharray="3 4" stroke-opacity="0.38" />
-              <path d="M 19 25 C 28 25, 44 47, 53 47" fill="none" stroke="#38bdf8" stroke-width="3.6" stroke-linecap="round" />
-              <path d="M 19 47 C 28 47, 44 25, 53 25" fill="none" stroke="#7dd3fc" stroke-width="3" stroke-linecap="round" stroke-opacity="0.78" />
-              <circle cx="36" cy="36" r="5.5" fill="#10b981" />
-              <circle cx="36" cy="36" r="9" fill="none" stroke="#10b981" stroke-width="1.4" stroke-opacity="0.45" />
-            </svg>
-            <h1 class="landing-card__title" id="landing-title">
-              <span class="brand-inner">Inner</span><span class="brand-cell">Cell</span>
-            </h1>
-          </div>
-          <div class="landing-slogan-wrap">
-            <span class="landing-slogan-line" aria-hidden="true"></span>
-            <p class="landing-card__slogan">The Cellular Mission</p>
-            <span class="landing-slogan-line" aria-hidden="true"></span>
-          </div>
-          <p class="landing-card__subtitle">
-            Assuma o controle molecular de dentro da célula.
-          </p>
-          <div class="landing-card__actions">
+
+        <div class="landing-hero">
+          <h1 class="landing-hero__title" id="landing-title">
+            <span class="brand-cell">Cell</span>
+          </h1>
+          <div class="landing-hero__actions">
             <button type="button" class="btn-primary btn-start-game" id="start-mission-btn">
-              <span class="btn-start-game__icon" aria-hidden="true">▶</span>
+              <svg class="btn-start-game__icon" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+                <path d="M7.5 5.25a1 1 0 0 1 1.52-.85l10.25 6.75a1 1 0 0 1 0 1.7L9.02 19.6a1 1 0 0 1-1.52-.85V5.25Z" />
+              </svg>
+              <svg class="btn-start-game__spinner" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-3.2-6.88" />
+              </svg>
               <span class="btn-start-game__label">Iniciar Missão</span>
             </button>
-            <span class="landing-card__saved" id="saved-progress-note" hidden></span>
-            <button type="button" class="btn-ghost" id="reset-progress-btn" hidden>Reiniciar Progresso Salvo</button>
+
+            <div class="landing-holding-status" id="landing-holding-status" role="status" aria-live="polite" hidden>
+              <div class="landing-holding-bar" aria-hidden="true">
+                <span class="landing-holding-bar__fill"></span>
+              </div>
+              <span class="landing-holding-status__text" id="landing-holding-text">Preparando ambiente celular...</span>
+            </div>
+
+            <div class="landing-saved-controls" id="landing-saved-controls" hidden>
+              <button type="button" class="btn-ghost btn-reset-progress" id="reset-progress-btn" hidden>Reiniciar</button>
+            </div>
           </div>
         </div>
       </section>
@@ -260,205 +345,71 @@ function bootstrap(): void {
   `;
 
   const viewportEl = app.querySelector('.cell-viewport') as HTMLElement;
-  const stageLayerEl = document.getElementById('stage-layer') as HTMLElement;
-  const stageSvg = document.getElementById('molecular-stage') as unknown as SVGSVGElement;
-  const hudLayer = document.getElementById('hud-layer') as HTMLElement;
   const landingScreen = document.getElementById('landing-screen') as HTMLElement;
   const startMissionBtn = document.getElementById('start-mission-btn') as HTMLButtonElement;
   const startMissionLabelEl = startMissionBtn.querySelector('.btn-start-game__label') as HTMLElement;
   const landingAudioPill = document.getElementById('landing-audio-pill') as HTMLButtonElement;
-  const savedProgressNote = document.getElementById('saved-progress-note') as HTMLElement;
+  const landingHoldingStatus = document.getElementById('landing-holding-status') as HTMLElement;
+  const landingHoldingText = document.getElementById('landing-holding-text') as HTMLElement;
+  const landingSavedControls = document.getElementById('landing-saved-controls') as HTMLElement;
   const resetProgressBtn = document.getElementById('reset-progress-btn') as HTMLButtonElement;
 
-  interaction.attachStage(stageSvg);
-
-  let zoomScale = 1;
-  let panX = 0;
-  let panY = 0;
-  let applyStageTransform = (): void => {};
-
-  const manual = new BenchManual(app, {
-    bus,
-    getCurrentLevelId: () => activeLevelId,
-  });
-
-  const hud = new StatusHUD(hudLayer, {
-    bus,
-    onOpenManual: () => manual.open(),
-    onToggleAudio: () => sound.toggleMute(),
-    initialMuted: sound.isMuted(),
-    onZoomChange: (action) => {
-      if (action === 'in') zoomScale = Math.min(2.4, zoomScale + 0.35);
-      else if (action === 'out') zoomScale = Math.max(1, zoomScale - 0.35);
-      else zoomScale = 1;
-      applyStageTransform();
-    },
-    onZoomSet: (scale) => {
-      zoomScale = Math.max(1, Math.min(2.4, scale));
-      applyStageTransform();
-    },
-  });
-
-  // Zoom e pan isolados no palco (com inércia suave ao soltar)
-  const activeStagePointers = new Map<number, { x: number; y: number }>();
-  let pinchStartDist = 0;
-  let pinchStartScale = 1;
-  let panStart: { x: number; y: number; ox: number; oy: number } | null = null;
-  let lastPanSample: { x: number; y: number; t: number } | null = null;
-  let panVx = 0;
-  let panVy = 0;
-  let panInertiaRaf: number | null = null;
-
-  const stopPanInertia = (): void => {
-    if (panInertiaRaf !== null) {
-      window.cancelAnimationFrame(panInertiaRaf);
-      panInertiaRaf = null;
-    }
-  };
-
-  const getPortraitBaseScale = (): number => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    return w <= 540 && h > w ? 1.16 : 1;
-  };
-
-  applyStageTransform = (): void => {
-    if (zoomScale <= 1.01) {
-      stopPanInertia();
-      zoomScale = 1;
-      panX = 0;
-      panY = 0;
-    } else {
-      const maxPanX = stageLayerEl.clientWidth * (zoomScale - 1) * 0.55 + 160;
-      const maxPanY = stageLayerEl.clientHeight * (zoomScale - 1) * 0.55 + 100;
-      panX = Math.max(-maxPanX, Math.min(maxPanX, panX));
-      panY = Math.max(-maxPanY, Math.min(maxPanY, panY));
-    }
-    const effectiveScale = zoomScale * getPortraitBaseScale();
-    stageSvg.style.transform = `translate(${panX.toFixed(1)}px, ${panY.toFixed(1)}px) scale(${effectiveScale.toFixed(3)})`;
-    hud.setZoomScale(zoomScale);
-  };
-  applyStageTransform();
-  window.addEventListener('resize', () => applyStageTransform());
-
-  stageLayerEl.addEventListener('pointerdown', (e) => {
-    stopPanInertia();
-    activeStagePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (activeStagePointers.size === 2) {
-      const pts = [...activeStagePointers.values()];
-      pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      pinchStartScale = zoomScale;
-      panStart = null;
-      lastPanSample = null;
-      return;
-    }
-
-    const targetEl = e.target as Element | null;
-    const isInteractiveTarget = Boolean(
-      targetEl?.closest('.draggable, .membrane-channel, .auto-enzyme, .gene-cassette'),
-    );
-    if (activeStagePointers.size === 1 && zoomScale > 1.01 && !isInteractiveTarget) {
-      panStart = { x: e.clientX, y: e.clientY, ox: panX, oy: panY };
-      lastPanSample = { x: e.clientX, y: e.clientY, t: performance.now() };
-      panVx = 0;
-      panVy = 0;
-    }
-  });
-
-  stageLayerEl.addEventListener('pointermove', (e) => {
-    if (!activeStagePointers.has(e.pointerId)) return;
-    activeStagePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-    if (activeStagePointers.size === 2 && pinchStartDist > 0) {
-      const pts = [...activeStagePointers.values()];
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      zoomScale = Math.max(1, Math.min(2.4, pinchStartScale * (dist / pinchStartDist)));
-      applyStageTransform();
-    } else if (activeStagePointers.size === 1 && panStart) {
-      const now = performance.now();
-      if (lastPanSample) {
-        const dt = Math.max(8, now - lastPanSample.t);
-        const instVx = ((e.clientX - lastPanSample.x) / dt) * 16;
-        const instVy = ((e.clientY - lastPanSample.y) / dt) * 16;
-        panVx = panVx * 0.45 + instVx * 0.55;
-        panVy = panVy * 0.45 + instVy * 0.55;
-        lastPanSample = { x: e.clientX, y: e.clientY, t: now };
-      }
-      panX = panStart.ox + (e.clientX - panStart.x);
-      panY = panStart.oy + (e.clientY - panStart.y);
-      applyStageTransform();
-    }
-  });
-
-  const endStagePointer = (e: PointerEvent): void => {
-    const wasPanning = Boolean(panStart) && activeStagePointers.size === 1;
-    activeStagePointers.delete(e.pointerId);
-    if (activeStagePointers.size < 2) {
-      pinchStartDist = 0;
-    }
-    if (activeStagePointers.size === 0) {
-      const stale = lastPanSample ? performance.now() - lastPanSample.t > 90 : true;
-      panStart = null;
-      lastPanSample = null;
-      if (wasPanning && !stale && zoomScale > 1.01 && Math.hypot(panVx, panVy) > 0.6) {
-        const stepInertia = (): void => {
-          panX += panVx;
-          panY += panVy;
-          panVx *= 0.91;
-          panVy *= 0.91;
-          applyStageTransform();
-          if (Math.hypot(panVx, panVy) > 0.25 && zoomScale > 1.01) {
-            panInertiaRaf = window.requestAnimationFrame(stepInertia);
-          } else {
-            panInertiaRaf = null;
-          }
-        };
-        panInertiaRaf = window.requestAnimationFrame(stepInertia);
-      }
-    }
-  };
-  stageLayerEl.addEventListener('pointerup', endStagePointer);
-  stageLayerEl.addEventListener('pointercancel', endStagePointer);
-
-  const pool = new MolecularPool(hudLayer, {
-    bus,
-    interaction,
-  });
-
-  bus.on('manual:opened', ({ levelId, moleculeId }) => {
-    assessment.recordManualOpen(levelId, moleculeId);
-  });
-
-  const mountLevel = (level: ILevel): void => {
-    activeLevel?.unmount();
-    activeLevel = level;
-    activeLevelId = level.metadata.id;
-    viewportEl.dataset.environment = level.metadata.environment;
-    sound.setLevel(level.metadata.id);
-    level.mount({
-      stageSvg,
-      bus,
-      interaction,
-      assessment,
-      hud,
-      pool,
-      manual,
-    });
-  };
+  let runtime: GameRuntimeHandle | null = null;
+  let isLaunching = false;
 
   const syncLandingProgressState = (): void => {
     const hasSaved = assessment.hasSavedProgress();
-    savedProgressNote.hidden = !hasSaved;
+    landingSavedControls.hidden = !hasSaved;
     resetProgressBtn.hidden = !hasSaved;
-    if (hasSaved) {
-      savedProgressNote.textContent = 'Sessão anterior preservada localmente.';
-      startMissionLabelEl.textContent = 'Continuar Missão';
-    } else {
-      startMissionLabelEl.textContent = 'Iniciar Missão';
-    }
+    startMissionLabelEl.textContent = hasSaved ? 'Continuar Missão' : 'Iniciar Missão';
   };
 
   syncLandingProgressState();
+
+  const launchGame = async (devOptions?: {
+    jump: DevJumpMode;
+    challengeSec?: number;
+  }): Promise<void> => {
+    if (isLaunching) return;
+    isLaunching = true;
+
+    landingScreen.dataset.loading = 'true';
+    startMissionBtn.disabled = true;
+    resetProgressBtn.disabled = true;
+    landingHoldingStatus.hidden = false;
+    landingHoldingText.textContent = 'Preparando ambiente celular...';
+    startMissionLabelEl.textContent = 'Entrando na célula...';
+
+    try {
+      if (!runtime) {
+        const { initGameRuntime } = await import('./core/GameRuntime');
+        runtime = initGameRuntime({ app, viewportEl, bus, assessment, sound });
+      }
+
+      if (devOptions) {
+        runtime.runDevJump(devOptions.jump, devOptions.challengeSec);
+      } else {
+        runtime.mountDefaultLevel();
+      }
+
+      await new Promise<void>((resolve) => {
+        window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+      });
+
+      landingScreen.dataset.hidden = 'true';
+      landingScreen.dataset.loading = 'false';
+    } catch (err) {
+      console.error('Falha ao carregar o ambiente celular:', err);
+      landingScreen.dataset.loading = 'false';
+      startMissionBtn.disabled = false;
+      resetProgressBtn.disabled = false;
+      syncLandingProgressState();
+      landingHoldingStatus.hidden = false;
+      landingHoldingText.textContent = 'Não foi possível iniciar. Tente novamente.';
+    } finally {
+      isLaunching = false;
+    }
+  };
 
   // Estratégia de áudio no menu: define a trilha de introdução, tenta desbloqueio imediato
   // e libera no primeiro gesto do usuário em qualquer lugar da página (com pill discreta enquanto bloqueado).
@@ -495,13 +446,11 @@ function bootstrap(): void {
 
   startMissionBtn.addEventListener('click', () => {
     void sound.unlock();
-    landingScreen.dataset.hidden = 'true';
-    mountLevel(new LacView());
+    void launchGame();
   });
 
   resetProgressBtn.addEventListener('click', () => {
-    activeLevel?.unmount();
-    activeLevel = null;
+    runtime?.unmountActiveLevel();
     assessment.resetProgress();
     syncLandingProgressState();
   });
@@ -519,15 +468,12 @@ function bootstrap(): void {
       jump === 'victory' ||
       jump === 'gameover'
     ) {
-      landingScreen.dataset.hidden = 'true';
-      const lac = new LacView();
-      mountLevel(lac);
-      lac.devJump(jump, challengeSec);
+      void launchGame({ jump, challengeSec });
     }
 
     window.addEventListener('keydown', (e) => {
-      if (e.shiftKey && e.key.toLowerCase() === 'b' && activeLevel instanceof LacView) {
-        activeLevel.devJump('boss');
+      if (e.shiftKey && e.key.toLowerCase() === 'b') {
+        runtime?.triggerDevBoss();
       }
     });
   }

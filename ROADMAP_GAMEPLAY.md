@@ -1,4 +1,4 @@
-# ROADMAP — Evolução de Game Design, Fluxo e Game Feel (InnerCell)
+# ROADMAP — Evolução de Game Design, Fluxo e Game Feel (Cell)
 
 > **Regra Central ([specs/00-visao-e-design-system.md](./specs/00-visao-e-design-system.md#L93)):**
 > 1. **Mecanismo Biológico Primeiro:** Todo elo jogável parte da cadeia causal biológica descrita explicitamente antes do design de UI/interação.
@@ -105,7 +105,7 @@ Ao executar a **Prioridade 1**, os seguintes ajustes em cascata devem ser repass
 - [x] **3.3. Entrada destacada (*spawn ping*)** para `PDE` e `EIIA^Glc` no início do `surge`.
 - [x] **3.4. Micro-variação sonora (`±4%` pitch)** em `SoundManager.ts`.
 - [x] **3.5. Score ao Vivo (Escudo + Vidas conforme `specs/01`) + Tela de Vitória detalhada** com breakdown dos 4 pilares, medalha (*Ouro / Prata / Bronze*) e frase diagnóstica.
-- [x] **3.6. Compartilhamento de Resultados por Nível (`IntegrityHash.ts` + `ResultCardExporter.ts`):** identificação apenas por Nome (persistido localmente), exibição da tentativa atual com exportação sempre do melhor resultado em card PNG escuro (`1080×1350`) via Web Share API / download + cópia de resumo, com verificação dupla (código compacto `IC1-...` + chunk PNG `tEXt` JSON com SHA-256 em TS puro).
+- [x] **3.6. Compartilhamento de Resultados por Nível (`IntegrityHash.ts` + `ResultCardExporter.ts`):** identificação apenas por Nome (persistido localmente), exibição da tentativa atual com exportação sempre do melhor resultado em card PNG escuro (`1080×1350`) via Web Share API / download + cópia de resumo, com verificação dupla (código compacto `CELL1-...` + chunk PNG `tEXt` JSON com SHA-256 em TS puro).
 
 ### Fase 4 — Rejogabilidade, Variantes, Polimento & Evolução do Boss
 - [ ] **4.1. Modo Laboratório / Mutantes (Sandbox pós-fase):** Chaves ao vivo para `lacI⁻`, `Oᶜ`, `CAP⁻` e pulsos manuais de Glicose/Lactose.
@@ -114,4 +114,4 @@ Ao executar a **Prioridade 1**, os seguintes ajustes em cascata devem ser repass
 - [ ] **4.4. Refinamento da cinética da AC:** Rever comportamento/histerese da Adenilato Ciclase quando a glicose cai abaixo do limiar baixo para refletir ainda mais fielmente o equilíbrio dinâmico de inibição por glicose.
 - [ ] **4.5. Polimento de controles:** Zoom por `Ctrl + scroll` / duplo clique no palco + micro-dica no modo clique-para-selecionar.
 - [ ] **4.6. Mapa de Campanha na Tela Inicial:** 4 níveis visíveis (Nível 1 ativo, Níveis 2–4 "Em breve") mantendo uma única entrada ("Iniciar Missão").
-- [ ] **4.7. Leitor/Verificador Docente em Lote:** Utilitário para ler cards PNG (`tEXt: InnerCell-Result`) e códigos `IC1-...`, validar integridade SHA-256 e exportar planilha CSV de notas.
+- [ ] **4.7. Leitor/Verificador Docente em Lote:** Utilitário para ler cards PNG (`tEXt: Cell-Result`) e códigos `CELL1-...`, validar integridade SHA-256 e exportar planilha CSV de notas.

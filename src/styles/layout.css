@@ -1265,7 +1265,7 @@ svg [data-selected="true"] {
   color: var(--text-muted);
 }
 
-/* Tela Inicial (Landing) */
+/* Tela Inicial (Landing — Capa Imersiva BioRender Vivo) */
 .landing-screen {
   position: fixed;
   inset: 0;
@@ -1274,11 +1274,11 @@ svg [data-selected="true"] {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: radial-gradient(
-    circle at 50% 35%,
-    rgba(15, 23, 42, 0.28) 0%,
-    rgba(7, 13, 24, 0.58) 76%
-  );
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 44%, rgba(14, 33, 58, 0.72) 0%, rgba(10, 20, 38, 0.88) 56%, rgba(5, 10, 20, 0.96) 100%);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   transition: opacity var(--transition-base), visibility var(--transition-base);
 }
 
@@ -1288,21 +1288,30 @@ svg [data-selected="true"] {
   pointer-events: none;
 }
 
+.landing-scene-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .landing-audio-pill {
   position: fixed;
   top: 18px;
   right: 18px;
-  z-index: calc(var(--z-modal) + 1);
+  z-index: calc(var(--z-modal) + 2);
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
   border-radius: var(--radius-pill);
-  border: 1px solid rgba(56, 189, 248, 0.42);
-  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: rgba(11, 20, 36, 0.72);
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 0.74rem;
+  font-size: 0.73rem;
   font-weight: 600;
   cursor: pointer;
   backdrop-filter: blur(10px);
@@ -1325,102 +1334,150 @@ svg [data-selected="true"] {
   display: none;
 }
 
-.landing-card {
-  width: min(500px, 100%);
-  padding: 40px 32px 34px;
-  border-radius: var(--radius-lg);
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.78) 0%, rgba(10, 17, 32, 0.84) 100%);
-  border: 1px solid rgba(56, 189, 248, 0.22);
-  box-shadow:
-    0 24px 60px rgba(2, 6, 23, 0.62),
-    inset 0 1px 0 rgba(125, 211, 252, 0.16);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+.landing-hero {
+  position: relative;
+  z-index: 1;
+  width: min(620px, 100%);
+  padding: 24px 20px 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
 }
 
-.landing-logo {
+.landing-hero::before {
+  content: '';
+  position: absolute;
+  inset: -14% -16%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 48%,
+    rgba(7, 14, 28, 0.74) 0%,
+    rgba(7, 14, 28, 0.36) 52%,
+    rgba(7, 14, 28, 0) 76%
+  );
+}
+
+.landing-hero__title {
+  margin: 0 0 28px;
+  font-size: clamp(3.5rem, 8.2vw, 5.4rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+  text-shadow: 0 8px 32px rgba(2, 6, 23, 0.72);
+}
+
+.brand-cell {
+  background: linear-gradient(135deg, #38bdf8 0%, #34d399 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 22px rgba(56, 189, 248, 0.24));
+}
+
+.landing-hero__actions {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  margin-bottom: 10px;
-}
-
-.landing-emblem {
-  width: 68px;
-  height: 68px;
-  filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.28));
-}
-
-.landing-card__title {
-  margin: 0;
-  font-size: clamp(2.35rem, 5.2vw, 3.2rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.05;
-}
-
-.brand-inner {
-  color: var(--text-primary);
-}
-
-.brand-cell {
-  background: linear-gradient(135deg, #38bdf8 0%, #10b981 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.landing-slogan-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin: 0 auto 18px;
-  max-width: 340px;
-}
-
-.landing-slogan-line {
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.45), transparent);
-}
-
-.landing-card__slogan {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--dna-backbone);
-  white-space: nowrap;
-}
-
-.landing-card__subtitle {
-  margin: 0 0 26px;
-  font-size: 0.94rem;
-  line-height: 1.5;
-  color: var(--text-muted);
-}
-
-.landing-card__actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
 }
 
 .btn-start-game {
   gap: 10px;
-  min-width: 210px;
+  min-width: 228px;
+  min-height: 50px;
+  padding: 0 30px;
   letter-spacing: 0.01em;
 }
 
+.btn-start-game:disabled {
+  cursor: wait;
+  opacity: 0.9;
+  transform: none;
+}
+
 .btn-start-game__icon {
+  flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+
+.btn-start-game:hover .btn-start-game__icon {
+  transform: translateX(2px);
+}
+
+.btn-start-game__spinner {
+  display: none;
+  flex-shrink: 0;
+}
+
+.landing-screen[data-loading="true"] .btn-start-game__icon {
+  display: none;
+}
+
+.landing-screen[data-loading="true"] .btn-start-game__spinner {
+  display: inline-block;
+}
+
+.landing-holding-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.landing-holding-status[hidden] {
+  display: none !important;
+}
+
+.landing-holding-bar {
+  position: relative;
+  width: 160px;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+
+.landing-holding-bar__fill {
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--dna-backbone), var(--activator-color));
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+}
+
+.landing-holding-status__text {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #7dd3fc;
+}
+
+.landing-saved-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.landing-saved-controls[hidden] {
+  display: none !important;
+}
+
+.btn-reset-progress {
+  padding: 6px 14px;
   font-size: 0.78rem;
-  line-height: 1;
+  font-weight: 600;
+  border-color: rgba(148, 163, 184, 0.26);
+  background: rgba(15, 23, 42, 0.42);
+}
+
+.btn-reset-progress:hover {
+  border-color: rgba(248, 113, 113, 0.48);
+  color: #fecaca;
+  background: rgba(127, 29, 29, 0.22);
 }
 
 .btn-primary {
@@ -1464,12 +1521,6 @@ svg [data-selected="true"] {
 .btn-ghost:hover {
   color: var(--text-primary);
   border-color: rgba(255, 255, 255, 0.28);
-}
-
-.landing-card__saved {
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  color: var(--activator-color);
 }
 
 /* Aviso limpo no palco enquanto os níveis ainda não estão carregados (Fase 1) */
@@ -4400,8 +4451,12 @@ svg [data-selected="true"] {
     display: none;
   }
 
-  .landing-card {
-    padding: 26px 20px;
+  .landing-hero {
+    padding: 20px 12px 44px;
+  }
+
+  .landing-scene-svg {
+    opacity: 0.85;
   }
 
   .stage-ready-banner {
@@ -5002,6 +5057,20 @@ svg [data-selected="true"] {
   .victory-modal .modal-scroll-body,
   .share-result-modal .modal-scroll-body {
     padding: 16px 18px;
+  }
+
+  .landing-screen {
+    overflow-y: auto;
+    padding: 14px 20px;
+  }
+
+  .landing-hero {
+    padding: 10px 16px 24px;
+  }
+
+  .landing-hero__title {
+    margin-bottom: 18px;
+    font-size: clamp(2.4rem, 6vw, 3.2rem);
   }
 }
 
