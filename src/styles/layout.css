@@ -193,11 +193,9 @@ body {
   justify-content: space-between;
   gap: 14px;
   padding: 10px 16px;
-  background: var(--hud-glass);
+  background: rgba(15, 23, 42, 0.88);
   border: 1px solid var(--hud-border);
   border-radius: var(--radius-md);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   box-shadow: var(--shadow-glass);
 }
 
@@ -617,8 +615,6 @@ body {
   background: rgba(15, 23, 42, 0.94);
   border: 1px solid rgba(56, 189, 248, 0.35);
   box-shadow: var(--shadow-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 .hud-zoom-control[data-open="true"] .hud-zoom-popover {
@@ -739,11 +735,9 @@ body {
   align-items: center;
   gap: 12px;
   padding: 10px 16px;
-  background: var(--hud-glass);
+  background: rgba(15, 23, 42, 0.88);
   border: 1px solid var(--hud-border);
   border-radius: var(--radius-md);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   box-shadow: var(--shadow-glass);
   min-height: 68px;
   transition: width var(--transition-base), min-height var(--transition-base), padding var(--transition-base);
@@ -1303,8 +1297,6 @@ svg [data-selected="true"] {
   overflow: hidden;
   background:
     radial-gradient(circle at 50% 44%, rgba(14, 33, 58, 0.72) 0%, rgba(10, 20, 38, 0.88) 56%, rgba(5, 10, 20, 0.96) 100%);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
   transition: opacity var(--transition-base), visibility var(--transition-base);
 }
 
@@ -1334,14 +1326,12 @@ svg [data-selected="true"] {
   padding: 8px 14px;
   border-radius: var(--radius-pill);
   border: 1px solid rgba(56, 189, 248, 0.34);
-  background: rgba(11, 20, 36, 0.72);
+  background: rgba(11, 20, 36, 0.88);
   color: var(--text-primary);
   font-family: var(--font-mono);
   font-size: 0.73rem;
   font-weight: 600;
   cursor: pointer;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 8px 24px rgba(2, 6, 23, 0.45);
   transition: transform var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
 }
@@ -1559,12 +1549,11 @@ svg [data-selected="true"] {
   max-width: min(560px, calc(100vw - 32px));
   padding: 10px 16px;
   border-radius: var(--radius-pill);
-  background: rgba(15, 23, 42, 0.78);
+  background: rgba(15, 23, 42, 0.9);
   border: 1px solid rgba(56, 189, 248, 0.28);
   color: var(--text-muted);
   font-size: 0.82rem;
   text-align: center;
-  backdrop-filter: blur(8px);
   pointer-events: none;
 }
 
@@ -2090,10 +2079,8 @@ svg [data-selected="true"] {
   gap: 6px;
   padding: 5px 11px;
   border-radius: var(--radius-pill);
-  background: rgba(15, 23, 42, 0.8);
+  background: rgba(15, 23, 42, 0.9);
   border: 1px solid rgba(148, 163, 184, 0.28);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   font-size: 0.72rem;
   color: var(--text-muted);
   box-shadow: 0 6px 16px rgba(2, 6, 23, 0.35);
@@ -2237,8 +2224,6 @@ svg [data-selected="true"] {
   border-radius: var(--radius-pill);
   background: rgba(15, 23, 42, 0.9);
   border: 1px solid rgba(56, 189, 248, 0.42);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   font-size: 0.82rem;
   color: var(--text-primary);
   box-shadow: 0 10px 26px rgba(2, 6, 23, 0.52);
@@ -2317,8 +2302,6 @@ svg [data-selected="true"] {
   border-radius: var(--radius-pill);
   background: rgba(15, 23, 42, 0.9);
   border: 1px solid rgba(56, 189, 248, 0.42);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 10px 26px rgba(2, 6, 23, 0.52);
 }
 
@@ -2383,8 +2366,6 @@ svg [data-selected="true"] {
   border-radius: var(--radius-pill);
   background: rgba(15, 23, 42, 0.92);
   border: 1px solid rgba(56, 189, 248, 0.52);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 10px 24px rgba(2, 6, 23, 0.52);
   font-size: 0.78rem;
   color: var(--text-primary);
@@ -2445,8 +2426,6 @@ svg [data-selected="true"] {
   background: rgba(10, 17, 32, 0.92);
   border: 1.5px solid rgba(16, 185, 129, 0.65);
   box-shadow: 0 12px 32px rgba(2, 6, 23, 0.65), 0 0 24px rgba(16, 185, 129, 0.2);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   pointer-events: none;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
@@ -2728,9 +2707,7 @@ svg [data-selected="true"] {
   inset: 0;
   z-index: calc(var(--z-hud) + 1);
   pointer-events: none;
-  background: rgba(2, 6, 23, 0.61);
-  backdrop-filter: blur(6.8px);
-  -webkit-backdrop-filter: blur(6.8px);
+  background: rgba(2, 6, 23, 0.66);
   opacity: 0;
   transition: opacity 260ms ease;
 }
@@ -2764,8 +2741,6 @@ svg [data-selected="true"] {
   border: 1.5px solid rgba(56, 189, 248, 0.45);
   border-top-width: 3px;
   box-shadow: 0 14px 36px rgba(2, 6, 23, 0.64), 0 0 22px rgba(56, 189, 248, 0.14);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   text-align: left;
   pointer-events: none;
   overflow: hidden;
@@ -3060,8 +3035,6 @@ svg [data-selected="true"] {
   border-radius: var(--radius-md);
   background: rgba(15, 23, 42, 0.94);
   border: 1px solid rgba(56, 189, 248, 0.35);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   color: var(--text-primary);
   font-size: 0.88rem;
   line-height: 1.45;
@@ -3135,13 +3108,12 @@ svg [data-selected="true"] {
   padding: 0 18px;
   border: 1px solid rgba(251, 191, 36, 0.5);
   border-radius: var(--radius-pill);
-  background: rgba(15, 23, 42, 0.86);
+  background: rgba(15, 23, 42, 0.92);
   color: #fde68a;
   font-family: var(--font-ui);
   font-size: 0.86rem;
   font-weight: 700;
   cursor: pointer;
-  backdrop-filter: blur(10px);
   box-shadow: 0 8px 22px rgba(2, 6, 23, 0.45);
   transition: transform var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
 }
