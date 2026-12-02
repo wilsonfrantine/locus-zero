@@ -421,6 +421,7 @@ function bootstrap(): void {
 
   const syncTabVisibility = (): void => {
     app.dataset.tabHidden = document.hidden ? 'true' : 'false';
+    sound.setBackgroundPaused(document.hidden);
   };
   syncTabVisibility();
   document.addEventListener('visibilitychange', syncTabVisibility);

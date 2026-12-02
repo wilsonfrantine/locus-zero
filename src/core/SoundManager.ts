@@ -27,6 +27,7 @@ export class SoundManager {
 
   private muted = false;
   private unlocked = false;
+  private backgroundPaused = false;
   private currentLevelId: string | null = null;
   private loadingAmbientLevelId: string | null = null;
   private currentMood: 'normal' | 'surge' | 'stabilized' = 'normal';
@@ -191,6 +192,16 @@ export class SoundManager {
     this.ambientRequestId += 1;
     this.currentLevelId = null;
     this.stopAmbient();
+  }
+
+  setBackgroundPaused(paused: boolean): void {
+    this.backgroundPaused = paused;
+    if (!this.ctx) return;
+    if (paused && this.ctx.state === 'running') {
+      void this.ctx.suspend().catch(() => {});
+    } else if (!paused && this.unlocked && this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
+    }
   }
 
   setDucking(ducked: boolean): void {
@@ -501,7 +512,7 @@ export class SoundManager {
   }
 
   private readyCtx(): AudioContext | null {
-    if (this.muted || !this.unlocked || !this.ctx) return null;
+    if (this.muted || !this.unlocked || !this.ctx || this.backgroundPaused) return null;
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
