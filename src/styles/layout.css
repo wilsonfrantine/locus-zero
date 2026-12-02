@@ -167,7 +167,6 @@ body {
   user-select: none;
   -webkit-user-select: none;
   transform-origin: center center;
-  filter: var(--shadow-molecule);
 }
 
 /* Camada 3: HUD Minimalista */

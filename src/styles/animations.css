@@ -68,7 +68,7 @@
   }
   100% {
     transform: scale(1);
-    filter: var(--shadow-molecule);
+    filter: none;
   }
 }
 
@@ -169,10 +169,10 @@
 @keyframes shutdown-pulse-glow {
   0%,
   100% {
-    filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.55));
+    opacity: 1;
   }
   50% {
-    filter: drop-shadow(0 0 16px rgba(251, 113, 133, 0.95));
+    opacity: 0.68;
   }
 }
 
@@ -189,12 +189,10 @@
 @keyframes channel-ready-pulse {
   0%,
   100% {
-    fill-opacity: 0.12;
-    filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.45));
+    fill-opacity: 0.14;
   }
   50% {
-    fill-opacity: 0.34;
-    filter: drop-shadow(0 0 14px rgba(251, 191, 36, 0.85));
+    fill-opacity: 0.44;
   }
 }
 
@@ -203,7 +201,8 @@
 }
 
 .membrane-channel[data-target-ready="true"] .channel-body {
-  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.65));
+  stroke: #38bdf8;
+  stroke-width: 2.2;
 }
 
 @keyframes hud-critical-pulse {
@@ -219,10 +218,10 @@
 @keyframes hud-surge-pulse {
   0%,
   100% {
-    filter: brightness(1);
+    opacity: 0.78;
   }
   50% {
-    filter: brightness(1.25);
+    opacity: 1;
   }
 }
 
@@ -253,10 +252,10 @@
 @keyframes ac-inhibited-pulse {
   0%,
   100% {
-    filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.35));
+    opacity: 0.58;
   }
   50% {
-    filter: drop-shadow(0 0 13px rgba(251, 191, 36, 0.85));
+    opacity: 0.92;
   }
 }
 
@@ -268,10 +267,10 @@
 @keyframes pde-ready-pulse {
   0%,
   100% {
-    filter: drop-shadow(0 0 6px rgba(45, 212, 191, 0.45));
+    opacity: 1;
   }
   50% {
-    filter: drop-shadow(0 0 16px rgba(94, 234, 212, 0.95));
+    opacity: 0.7;
   }
 }
 
@@ -1059,8 +1058,7 @@
 
 .auto-enzyme[data-active="true"] {
   opacity: 1;
-  filter: drop-shadow(0 0 8px rgba(94, 234, 212, 0.25));
-  transition: opacity 280ms ease, filter 280ms ease;
+  transition: opacity 280ms ease;
 }
 
 /* Montagem e tradução sequencial dos ribossomos no mRNA */
@@ -1156,8 +1154,7 @@
 }
 
 .cap-rnap-bridge[data-active="true"] {
-  opacity: 0.92;
-  filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.55));
+  opacity: 0.95;
 }
 
 /* Diferenciação visual entre transcrição basal e máxima */
@@ -1228,10 +1225,10 @@
 @keyframes nudge-pulse-glow {
   0%,
   100% {
-    filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.45));
+    opacity: 1;
   }
   50% {
-    filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.95));
+    opacity: 0.66;
   }
 }
 
@@ -1285,11 +1282,10 @@
 
 .nudge-guide-arc {
   stroke: #38bdf8;
-  stroke-width: 2.8;
+  stroke-width: 3.1;
   stroke-dasharray: 8 6;
   stroke-linecap: round;
-  opacity: 0.88;
-  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.55));
+  opacity: 0.94;
   animation: nudge-arc-flow 1.15s linear infinite;
 }
 
