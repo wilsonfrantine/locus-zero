@@ -17,7 +17,6 @@
   transform-origin: center;
   animation: brownian-float var(--brownian-duration, 5.5s) ease-in-out infinite alternate;
   animation-delay: var(--brownian-delay, 0s);
-  will-change: transform;
 }
 
 /* Pausa determinística da animação browniana durante arraste */
@@ -744,27 +743,23 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: ambient-drift 18s ease-in-out infinite alternate;
-  will-change: transform;
 }
 
 .ambient-organelle-reverse {
   transform-box: fill-box;
   transform-origin: center;
   animation: ambient-drift 22s ease-in-out infinite alternate-reverse;
-  will-change: transform;
 }
 
 .ambient-organelle-fast {
   transform-box: fill-box;
   transform-origin: center;
   animation: ambient-drift-fast 14s ease-in-out infinite alternate;
-  will-change: transform;
 }
 
 .bg-character-drift {
   animation: bg-character-drift var(--char-duration, 36s) ease-in-out infinite;
   animation-delay: var(--char-delay, 0s);
-  will-change: transform, opacity;
 }
 
 @keyframes bg-cross-ltr {
@@ -812,20 +807,17 @@
 .bg-cross-ltr {
   animation: bg-cross-ltr var(--cross-duration, 44s) ease-in-out infinite;
   animation-delay: var(--cross-delay, 0s);
-  will-change: transform, opacity;
 }
 
 .bg-cross-rtl {
   animation: bg-cross-rtl var(--cross-duration, 48s) ease-in-out infinite;
   animation-delay: var(--cross-delay, 0s);
-  will-change: transform, opacity;
 }
 
 .plasmid-spin {
   transform-box: fill-box;
   transform-origin: center;
   animation: plasmid-spin 48s linear infinite;
-  will-change: transform;
 }
 
 /* Respiração sutil do cromossomo circular ao fundo mantendo as pontas (y=463) ancoradas */
@@ -842,7 +834,6 @@
   transform-box: fill-box;
   transform-origin: 50% 0%;
   animation: chromosome-sway 12s ease-in-out infinite alternate;
-  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -958,13 +949,11 @@
 .diffuse-rtl {
   animation: diffuse-rtl-flow var(--diffuse-duration, 13s) ease-in-out infinite;
   animation-delay: var(--diffuse-delay, 0s);
-  will-change: transform, opacity;
 }
 
 .diffuse-ltr {
   animation: diffuse-ltr-flow var(--diffuse-duration, 13s) ease-in-out infinite;
   animation-delay: var(--diffuse-delay, 0s);
-  will-change: transform, opacity;
 }
 
 /* Transições e animações específicas do Nível 1 (Operon lac) */
