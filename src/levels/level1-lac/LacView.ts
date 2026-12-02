@@ -3842,7 +3842,7 @@ export class LacView implements ILevel {
           tag: 'Controle Positivo (OFF)',
           shortText: 'CAP-cAMP ainda ativo',
           detailText:
-            'A glicose voltou, mas o complexo CAP-cAMP segue acelerando o operon. Qual enzima degrada o cAMP para desmontar esse ativador?',
+            'A glicose inibiu a AC, mas o cAMP residual mantém CAP ligada ao DNA. Qual enzima degrada o cAMP citoplasmático para deslocar o equilíbrio e desligar o controle positivo?',
           solved: !state.capCampBound,
         },
         {

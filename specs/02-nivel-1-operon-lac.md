@@ -7,15 +7,15 @@
 ## 1. Mecanismo Biológico Causal (Descrito Antes da Mecânica)
 
 A bactéria *Escherichia coli* economiza energia priorizando **glicose** (substrato preferencial) e só transcrevendo os genes do metabolismo da lactose (*lacZ, lacY, lacA*) quando há **escassez de glicose** E **presença de lactose**. A regulação funciona como uma **porta lógica biológica** combinando dois controles independentes:
-- **Controle Negativo (Freio — `LacI`):** Na ausência de lactose, o repressor `LacI` ocupa o Operador (`O`) e bloqueia fisicamente a passagem da RNA Polimerase. A entrada de lactose gera o indutor **Alolactose**, que provoca mudança alostérica em `LacI` e libera o freio.
-- **Controle Positivo (Acelerador — `CAP-cAMP`):** Na ausência de glicose, a Adenilato Ciclase (AC) mantém altos níveis de `cAMP`, ativando a proteína `CAP`. O complexo `CAP-cAMP` liga-se ao Sítio CAP, dobra o DNA e multiplica a afinidade da RNA Polimerase pelo Promotor (`P`). Quando a AC está **inibida por glicose** (influxo externo ou acúmulo intracelular), a Fosfodiesterase (`PDE`) consegue degradar o `cAMP` residual e desmontar `CAP-cAMP`.
+- **Controle Negativo — Óperon Induzível Negativo (`LacI` / repressor *lac*):** Na ausência de lactose, o produto do gene regulador *lacI* (repressor *lac* / `LacI`) ocupa o Operador (`O`) e bloqueia fisicamente a RNA Polimerase (mantendo apenas transcrição basal mínima). A entrada de lactose gera o indutor **Alolactose**, que provoca mudança alostérica no repressor e libera o freio.
+- **Controle Positivo — Repressão Catabólica (`CAP-cAMP`):** Na ausência de glicose, a Adenilato Ciclase (AC) mantém altos níveis de `cAMP`, ativando a proteína `CAP`. O complexo `CAP-cAMP` liga-se ao Sítio CAP, dobra o DNA e multiplica (~50×) a afinidade da RNA Polimerase pelo Promotor (`P`). Quando a AC está **inibida por glicose** (influxo externo ou acúmulo intracelular), a Fosfodiesterase (`PDE`) degrada o `cAMP` citoplasmático residual, deslocando o equilíbrio (`CAP-cAMP ⇌ CAP + cAMP`) e fazendo `CAP` se dissociar do DNA.
 
 ### Macro-Etapas Jogáveis (Aprendizado Mecânico → Domínio Fisiológico → Boss)
 1. **Etapa 1 — Ciclo Guiado (Domínio Mecânico: Atos 0 a 3):**
    - **Ato 0 — Metabolismo Preferencial (`glucose-intro`):** *E. coli* consome glicose externa via sistema PTS. Glicose abundante inibe a AC (`cAMP` baixo) e a ausência de lactose mantém `LacI` no Operador (`O`). **Resultante:** Operon *lac* `OFF` (com botão `Pular ⏭`).
    - **Ato 1 — Transição Diáuxica & Liberação do Freio (`crisis` · Controle Negativo):** Glicose externa esgota; AC reativa e produz `cAMP`; lactose externa entra pela permease `LacY` (`Canal de Lactose`) e a β-galactosidase basal forma `Alolactose`, soltando `LacI` do Operador (`O`).
    - **Ato 2 — Iniciação & Controle Positivo (`crisis` · Basal → Máxima):** `RNApol` + `Fator σ70` formam `RNApol-σ` (experiência de **Transcrição Basal** sem `CAP-cAMP`). Combinando `cAMP + CAP` → `CAP-cAMP` no Sítio CAP → **Transcrição Máxima (100%)** gerando β-galactosidase e elevando glicose/ATP.
-   - **Ato 3 — Retroalimentação Negativa / Desligamento (`surge`):** Glicose intracelular acumula (≥ 85%) e lactose externa escasseia. Com a AC inibida, `PDE` hidrolisa `cAMP → AMP` (desligando controle positivo), `EIIA^Glc` trava `LacY` (Exclusão de Indutor) dissipando `Alolactose`, e `LacI` volta ao Operador (`O`).
+   - **Ato 3 — Retroalimentação Negativa / Desligamento (`surge`):** Glicose intracelular acumula (≥ 85%) e lactose externa escasseia. Com a AC inibida, `PDE` hidrolisa `cAMP` citoplasmático em `AMP` (deslocando o equilíbrio e soltando `CAP` do DNA), `EIIA^Glc` trava `LacY` (Exclusão de Indutor) dissipando `Alolactose`, e `LacI` volta ao Operador (`O`).
 2. **Etapa 2 — Desafio de Homeostase (`phase: 'challenge'` — Sem Setas de Descanso):**
    - Ao concluir o 1º ciclo completo, dispara-se o **splash arcade `"STAGE CLEAR!"`** (`.stage-clear-burst` + evento sonoro `'audio:stage-clear'`) por ~2,6s, seguido do **modal de briefing da Etapa 2** (`challenge-briefing-backdrop`) pausando o jogo para explicar que as setas serão desligadas, o meio externo oscilará e o objetivo é manter a glicose intracelular na **faixa ideal (`35%–75%`) por 40 segundos acumulados** (`CHALLENGE_TARGET_MS = 40_000`). Ao clicar em **`Iniciar Desafio (40s)`**, dispara a contagem regressiva (`3 → 2 → 1 → VALENDO!`) antes de liberar o desafio.
    - **Sem setas de descanso (Camadas 1 e 2 desativadas):** a produção basal de β-gal sozinha é insuficiente (`2.2` vs `-4.4/s` de consumo celular), exigindo combinar controle positivo/negativo e responder às ondas ambientais de 32s (lactose → pulso de glicose → nova onda diáuxica → oscilação mista), com freio proativo (`PDE` / `EIIA`) liberado a partir de `>= 68%`.
@@ -81,16 +81,16 @@ O Notebook inicia apenas com a nota de contexto inicial (`LAC_INITIAL_NOTE`) e e
 
 | ID | Label | Disponibilidade | Função / Comportamento |
 | :--- | :--- | :--- | :--- |
-| `laci` | `LacI` | Preso em `zone-operator`; volta livre e arrastável quando `!lactoseOpen && !repressorBound` | Repressor (controle negativo). Bloqueia fisicamente a `RNApol-σ`. |
+| `laci` | `LacI` | Preso em `zone-operator`; volta livre e arrastável quando `!lactoseOpen && !repressorBound` | Repressor *lac* (controle induzível negativo). Bloqueia fisicamente a `RNApol-σ`. |
 | `rnap` | `RNApol` | Disponível desde o início | Enzima central da RNA Polimerase. Precisa do `Fator σ` para reconhecer `P`. |
-| `sigma` | `Fator σ` | Disponível desde o início | Subunidade $\sigma^{70}$ de reconhecimento do Promotor. Combina com `RNApol` → `RNApol-σ`. |
+| `sigma` | `Fator σ` | Disponível desde o início | Subunidade geral $\sigma^{70}$ da holoenzima para reconhecimento do Promotor. Combina com `RNApol` → `RNApol-σ`. |
 | `rnap-sigma` | `RNApol-σ` | Criado via *crafting* (`Fator σ` + `RNApol`) | Holoenzima ativa. Reconhece `zone-promoter` e inicia transcrição. |
 | `allolactose` | `Alolactose` | Formada no citoplasma quando `Canal de Lactose` está aberto | Indutor alostérico gerado pela β-gal basal. Solta `LacI` do Operador (`O`). |
-| `cap` | `CAP` | Disponível desde o início | Proteína ativadora (controle positivo). Fechada/inativa sem `cAMP`. |
+| `cap` | `CAP` | Disponível desde o início | Proteína ativadora catabólica (repressão catabólica / controle positivo). Inativa sem `cAMP`. |
 | `camp` | `cAMP` | Disponível quando `!glucoseOpen && !endogenousGlucoseInhibition` | Sinalizador de escassez de glicose. Combina com `CAP` → `CAP-cAMP`. |
 | `cap-camp` | `CAP-cAMP` | Criado via *crafting* (`cAMP` + `CAP`) | Complexo ativo. Encaixa em `zone-cap`, dobra o DNA e eleva transcrição para `HIGH`. |
-| `pde` | `PDE` | Disponível quando `capCampBound && (glucoseOpen || endogenousGlucoseInhibition)` | Fosfodiesterase: hidrolisa `cAMP → AMP` em `zone-cap` quando a AC está inibida. |
-| `eiia` | `EIIA^Glc` | Disponível no `surge` ou em picos de glicose no `challenge` enquanto `lactoseOpen && !eiiaBound` | Proteína PTS desfosforilada: trava `Canal de Lactose` (Exclusão de Indutor). |
+| `pde` | `PDE` | Disponível quando `capCampBound && (glucoseOpen || endogenousGlucoseInhibition)` | Fosfodiesterase: degrada `cAMP` citoplasmático em `AMP` com AC inibida, deslocando o equilíbrio para soltar `CAP` do DNA. |
+| `eiia` | `EIIA^Glc` | Disponível no `surge` ou em picos de glicose no `challenge` enquanto `lactoseOpen && !eiiaBound` | Proteína PTS desfosforilada (fisiologia complementar em *E. coli*): trava `LacY` (Exclusão de Indutor). |
 
 ---
 
@@ -125,6 +125,6 @@ Ao concluir o desafio de 40s, dispara-se o splash `"BOSS DETECTED!"` e abre-se o
 
 1. **Teste ao vivo do repressor mutante (`LacI*`):** arrastar/tocar `LacI*` em direção ao Operador `(O)` faz o repressor **ricochetear** (`.is-boss-recoiling`), demonstrando a perda de afinidade pelo Operador.
 2. **Banca de estímulos ambientais:** botões **`+ Pulso de Glicose`** (derruba `CAP-cAMP` e cai para `BASAL`, provando que `CAP` e Promotor funcionam, mas `β-gal` não desliga) e **`+ Pulso de Lactose`** (confirma insensibilidade ao indutor na cepa constitutiva).
-3. **Conserto Genético por Complementação (`LAC_BOSS_PLASMIDS`):** o jogador arrasta ou seleciona o plasmídeo funcional correto (**`Gene lacI+`** vs. `Gene CAP+` / `Promotor P+`), encaixando `LacI+` em *trans* no Operador `(O)` e desligando a expressão constitutiva.
+3. **Conserto Genético por Complementação em *trans* (`LAC_BOSS_PLASMIDS`):** o jogador arrasta ou seleciona o plasmídeo funcional correto (**`Gene lacI+`** vs. `Gene CAP+` / `Promotor P+`), formando um diploide parcial (`lacI−/lacI+`) cujo produto `LacI+` difusível bloqueia em *trans* o Operador `(O)` e desliga a expressão constitutiva.
 
 *Atalho exclusivo de desenvolvimento (`import.meta.env.DEV`):* parâmetros `?jump=boss`, `?jump=boss-lab`, `?jump=challenge&challengeSec=5` ou `?jump=stageclear`, além do atalho `Shift+B`.

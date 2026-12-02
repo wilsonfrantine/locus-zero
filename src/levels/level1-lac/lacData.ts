@@ -25,9 +25,9 @@ export const LAC_CONCEPT_BANNERS: Record<string, ConceptBannerSpec> = {
     tone: 'small-molecule',
   },
   ALLOSTERIC_SHIFT: {
-    eyebrow: 'Controle Negativo · Indutível',
+    eyebrow: 'Óperon Induzível Negativo',
     title: 'REPRESSÃO DESATIVADA (INDUÇÃO)',
-    subtitle: 'A alolactose (indutor) inativou o repressor LacI e liberou o Operador (O).',
+    subtitle: 'A alolactose (indutor) inativou o repressor lac (LacI) e liberou o Operador (O).',
     tone: 'repressor',
   },
   COMPLEX_FORMED: {
@@ -37,7 +37,7 @@ export const LAC_CONCEPT_BANNERS: Record<string, ConceptBannerSpec> = {
     tone: 'activator',
   },
   CAP_CAMP_BOUND: {
-    eyebrow: 'Controle Positivo · Ativação',
+    eyebrow: 'Controle Positivo · CAP-cAMP',
     title: 'CONTROLE POSITIVO ATIVADO',
     subtitle: 'CAP-cAMP dobra o DNA e multiplica a afinidade da RNA Polimerase pelo Promotor.',
     tone: 'activator',
@@ -73,9 +73,9 @@ export const LAC_CONCEPT_BANNERS: Record<string, ConceptBannerSpec> = {
     tone: 'success',
   },
   GLUCOSE_DROP: {
-    eyebrow: 'Repressão Catabólica',
+    eyebrow: 'Repressão Catabólica (Controle Positivo)',
     title: 'CONTROLE POSITIVO INIBIDO',
-    subtitle: 'A glicose inibe a Adenilato Ciclase, derruba o cAMP e desativa CAP-cAMP.',
+    subtitle: 'A glicose inibe a Adenilato Ciclase, derruba o cAMP e impede a ativação por CAP-cAMP.',
     tone: 'warning',
   },
   LACTOSE_CLOSED: {
@@ -91,9 +91,9 @@ export const LAC_CONCEPT_BANNERS: Record<string, ConceptBannerSpec> = {
     tone: 'warning',
   },
   DIAUXIC_INTRO: {
-    eyebrow: 'Operon Indutível · Repouso',
+    eyebrow: 'Óperon Induzível Negativo · Repouso',
     title: 'METABOLISMO DE GLICOSE',
-    subtitle: 'Com glicose abundante, o controle negativo mantém o operon lac desligado.',
+    subtitle: 'Com glicose alta e sem lactose, o repressor lac (LacI) mantém o óperon desligado.',
     tone: 'activator',
   },
   DIAUXIC_SHIFT: {
@@ -110,9 +110,9 @@ export const LAC_CONCEPT_BANNERS: Record<string, ConceptBannerSpec> = {
     tone: 'repressor',
   },
   PDE_CLEAVED: {
-    eyebrow: 'Controle Positivo · Desligamento',
+    eyebrow: 'Repressão Catabólica · Queda de cAMP',
     title: 'CONTROLE POSITIVO DESATIVADO',
-    subtitle: 'Fosfodiesterase hidrolisou cAMP → AMP e desmontou CAP-cAMP.',
+    subtitle: 'A PDE reduziu o cAMP citoplasmático, deslocando o equilíbrio e soltando CAP do DNA.',
     tone: 'activator',
   },
   ALLOLACTOSE_CLEARED: {
@@ -124,7 +124,7 @@ export const LAC_CONCEPT_BANNERS: Record<string, ConceptBannerSpec> = {
   HOMEOSTASIS_STABILIZED: {
     eyebrow: 'Controle Negativo + Positivo OFF',
     title: 'HOMEOSTASE ESTABILIZADA',
-    subtitle: 'Operon indutível desligado no momento certo com a reserva energética preservada!',
+    subtitle: 'Óperon induzível desligado no momento certo com a reserva energética preservada!',
     tone: 'success',
   },
   CHALLENGE_STARTED: {
@@ -240,11 +240,11 @@ export const LAC_MOLECULE_CATALOG: ReadonlyArray<Omit<MoleculeSpec, 'discovered'
   {
     id: 'laci',
     label: 'LacI',
-    fullName: 'Proteína Repressora LacI',
+    fullName: 'Repressor lac (Proteína LacI)',
     role: 'repressor',
-    summary: 'Ocupa o Operador (O) na ausência de lactose e bloqueia fisicamente a passagem da RNA Polimerase.',
+    summary: 'Codificado pelo gene regulador lacI (controle induzível negativo). Ocupa o Operador (O) sem lactose e bloqueia a RNA Polimerase.',
     manualEntry:
-      'LacI (Repressor): Proteína reguladora que se liga ao Operador na ausência de lactose, bloqueando fisicamente a RNA Polimerase (controle negativo).',
+      'Repressor lac (LacI): Produto do gene regulador lacI. No óperon lac (induzível negativo), liga-se ao Operador (O) na ausência de lactose e bloqueia fisicamente a RNA Polimerase.',
   },
   {
     id: 'rnap',
@@ -262,7 +262,7 @@ export const LAC_MOLECULE_CATALOG: ReadonlyArray<Omit<MoleculeSpec, 'discovered'
     role: 'enzyme',
     summary: 'Subunidade de reconhecimento do Promotor. Associe à RNApol central para formar a holoenzima ativa.',
     manualEntry:
-      'Fator Sigma (σ70): Subunidade reguladora bacteriana que confere à RNA Polimerase a capacidade de reconhecer as caixas -35 e -10 do Promotor (P).',
+      'Fator Sigma (σ70): Subunidade geral da transcrição bacteriana (holoenzima) que confere à RNA Polimerase o reconhecimento específico das caixas -35 e -10 do Promotor (P).',
   },
   {
     id: 'rnap-sigma',
@@ -285,11 +285,11 @@ export const LAC_MOLECULE_CATALOG: ReadonlyArray<Omit<MoleculeSpec, 'discovered'
   {
     id: 'cap',
     label: 'CAP',
-    fullName: 'Proteína Ativadora de Catabólitos (CAP)',
+    fullName: 'Proteína Ativadora Catabólica (CAP)',
     role: 'activator',
     summary: 'Ativador transcricional. Sozinha apresenta conformação fechada e não se encaixa no sítio CAP.',
     manualEntry:
-      'CAP + cAMP: Controle positivo. Na ausência de glicose, a adenilato ciclase permanece ativa, mantendo altos níveis de cAMP que ativam a proteína CAP. Quando há glicose, ela inibe a adenilato ciclase e reduz o cAMP. O complexo CAP-cAMP dobra o DNA e aumenta drasticamente a afinidade da RNA Polimerase pelo promotor.',
+      'CAP + cAMP (Controle Positivo / Repressão Catabólica): Apesar do nome "repressão catabólica", trata-se de controle positivo. Sem glicose, o cAMP acumula-se e ativa a CAP; o complexo CAP-cAMP dobra o DNA e multiplica (~50×) a afinidade da RNA Polimerase pelo Promotor. Com glicose alta, a adenilato ciclase é inibida e o cAMP cai.',
   },
   {
     id: 'camp',
@@ -314,9 +314,9 @@ export const LAC_MOLECULE_CATALOG: ReadonlyArray<Omit<MoleculeSpec, 'discovered'
     label: 'PDE',
     fullName: 'Fosfodiesterase (PDE)',
     role: 'enzyme',
-    summary: 'Enzima que hidrolisa o cAMP em AMP inativo, desmontando o complexo CAP-cAMP no Sítio CAP.',
+    summary: 'Hidrolisa cAMP citoplasmático em AMP quando a glicose inibe a AC, deslocando o equilíbrio e fazendo CAP se soltar do DNA.',
     manualEntry:
-      'Fosfodiesterase (PDE): Degrada o cAMP residual em AMP quando a célula já possui glicose abundante, desativando o controle positivo e desdobrando o DNA.',
+      'Fosfodiesterase (PDE): Quando a glicose inibe a adenilato ciclase, a PDE degrada o cAMP livre no citoplasma em AMP inativo. A queda de cAMP desloca o equilíbrio químico (CAP-cAMP ⇌ CAP + cAMP), fazendo o ativador CAP se dissociar do DNA e desligando o controle positivo.',
   },
   {
     id: 'eiia',
@@ -325,7 +325,7 @@ export const LAC_MOLECULE_CATALOG: ReadonlyArray<Omit<MoleculeSpec, 'discovered'
     role: 'repressor',
     summary: 'Na presença de glicose abundante, liga-se fisicamente à Lactose Permease (LacY) e bloqueia a entrada de lactose.',
     manualEntry:
-      'EIIA^Glc (Sistema PTS): Em sua forma desfosforilada (glicose alta), liga-se diretamente à permease LacY, bloqueando o transporte de lactose (Exclusão de Indutor) e acelerando o desligamento do operon lac.',
+      'EIIA^Glc (Sistema PTS · Fisiologia de E. coli): Mecanismo complementar da repressão catabólica. Com glicose alta, sua forma desfosforilada liga-se à permease LacY, bloqueando a entrada de lactose (Exclusão de Indutor) e acelerando o retorno do repressor LacI ao Operador.',
   },
 ];
 
@@ -460,7 +460,7 @@ export const LAC_EXIT_MUTATION: ExitMutationChallenge = {
     },
   ],
   successSummary:
-    'Mutação no repressor LacI diagnosticada! A adição do plasmídeo com LacI funcional restaurou o controle do operon.',
+    'Mutação lacI− diagnosticada! O plasmídeo com lacI+ atuou em trans (diploide parcial), restaurando o repressor lac e o controle induzível negativo.',
 };
 
 export interface BossRescuePlasmid {
@@ -483,7 +483,7 @@ export const LAC_BOSS_PLASMIDS: readonly BossRescuePlasmid[] = [
     id: 'laci-plus',
     badge: 'Plasmídeo B',
     title: 'Plasmídeo com LacI funcional',
-    subtitle: 'Fornece uma cópia ativa do repressor LacI',
+    subtitle: 'Fornece uma cópia ativa (lacI+) do repressor lac em trans',
     correct: true,
   },
   {

@@ -239,9 +239,9 @@ export class LacEngine {
           sourceId: 'pde',
           targetId: 'zone-cap',
           clueId: 'clue-shutdown-pde',
-          objectiveText: `${stepNum}/3 · Use PDE no Sítio CAP para degradar cAMP`,
+          objectiveText: `${stepNum}/3 · Use PDE para reduzir o cAMP e soltar CAP-cAMP`,
           biologicalReason:
-            'Com a AC inibida, a Fosfodiesterase hidrolisa cAMP em AMP e desativa o controle positivo.',
+            'Com a AC inibida, a PDE degrada o cAMP citoplasmático em AMP, deslocando o equilíbrio e dissociando CAP do DNA.',
         };
       }
 
@@ -1236,7 +1236,7 @@ export class LacEngine {
           valid: true,
           eventCode: 'PDE_CLEAVED',
           message:
-            'Fosfodiesterase hidrolisou o cAMP em AMP e soltou o CAP-cAMP do DNA! Agora feche o Canal de Lactose e encaixe LacI no Operador (O).',
+            'A PDE degradou o cAMP citoplasmático em AMP — com o equilíbrio deslocado, CAP-cAMP soltou-se do DNA! Agora feche o Canal de Lactose e encaixe LacI no Operador (O).',
         },
       };
     }
@@ -1303,7 +1303,7 @@ export class LacEngine {
             valid: true,
             eventCode: 'LACTOSE_CLOSED',
             message:
-              'Operador bloqueado pelo LacI! Agora arraste a Fosfodiesterase (PDE) até o Sítio CAP para degradar o cAMP residual.',
+              'Operador bloqueado pelo repressor LacI! Agora use a Fosfodiesterase (PDE) para reduzir o cAMP citoplasmático e soltar CAP-cAMP.',
           },
         };
       }
@@ -2101,7 +2101,7 @@ export class LacEngine {
           valid: true,
           eventCode: 'PDE_CLEAVED',
           message:
-            'Ciclo automático (5/6): Glicose inibe AC e a Fosfodiesterase (PDE) hidrolisa cAMP, soltando CAP-cAMP.',
+            'Ciclo automático (5/6): Glicose inibe AC e a PDE degrada o cAMP citoplasmático, deslocando o equilíbrio e soltando CAP do DNA.',
         };
       case 5:
         this.state = {

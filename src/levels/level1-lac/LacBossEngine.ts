@@ -223,7 +223,7 @@ export class LacBossEngine {
       valid: true,
       eventCode: 'BOSS_RESCUED',
       message:
-        'Conserto bem-sucedido! A adição do plasmídeo com LacI funcional produziu o repressor ativo, bloqueou o Operador (O) e desligou a produção descontrolada!',
+        'Conserto bem-sucedido (ação trans)! O plasmídeo com lacI+ formou um diploide parcial (lacI−/lacI+), produziu o repressor lac funcional difusível, bloqueou o Operador (O) e desligou a expressão constitutiva!',
     };
   }
 }
