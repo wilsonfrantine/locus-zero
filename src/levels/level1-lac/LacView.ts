@@ -480,19 +480,6 @@ export class LacView implements ILevel {
         <stop offset="50%" stop-color="#7dd3fc" stop-opacity="0.7" />
         <stop offset="100%" stop-color="#0369a1" stop-opacity="0.65" />
       </linearGradient>
-      <filter id="lac-soft-glow" x="-30%" y="-30%" width="160%" height="160%">
-        <feGaussianBlur stdDeviation="4" result="blur" />
-        <feMerge>
-          <feMergeNode in="blur" />
-          <feMergeNode in="SourceGraphic" />
-        </feMerge>
-      </filter>
-      <filter id="lac-dna-blur-mid" x="-10%" y="-15%" width="120%" height="130%">
-        <feGaussianBlur stdDeviation="1.3" />
-      </filter>
-      <filter id="lac-dna-blur-far" x="-10%" y="-20%" width="120%" height="140%">
-        <feGaussianBlur stdDeviation="3" />
-      </filter>
       <clipPath id="lac-roaming-safe-zone">
         <rect x="-1200" y="-500" width="3600" height="490" />
       </clipPath>
@@ -1044,17 +1031,33 @@ export class LacView implements ILevel {
     const pts = Array.from({ length: steps + 1 }, (_, i) => sampleArc(i / steps));
     const nearParts: string[] = [];
     const midParts: string[] = [];
+    const midHaloParts: string[] = [];
     const farParts: string[] = [];
+    const farHaloParts: string[] = [];
 
     for (let i = 0; i < steps; i++) {
       const a = pts[i];
       const b = pts[i + 1];
       const p = (a.perspective + b.perspective) * 0.5;
-      const widthMain = (1.6 + 3.4 * p).toFixed(2);
-      const widthComp = (1.3 + 2.6 * p).toFixed(2);
-      const opMain = (0.14 + 0.44 * p).toFixed(2);
-      const opComp = (0.1 + 0.32 * p).toFixed(2);
-      const bucket = p >= 0.72 ? nearParts : p >= 0.45 ? midParts : farParts;
+      const isMid = p >= 0.45 && p < 0.72;
+      const isFar = p < 0.45;
+      const baseMain = 1.6 + 3.4 * p;
+      const baseComp = 1.3 + 2.6 * p;
+      const widthMain = (baseMain + (isFar ? 1.4 : isMid ? 0.6 : 0)).toFixed(2);
+      const widthComp = (baseComp + (isFar ? 1.4 : isMid ? 0.6 : 0)).toFixed(2);
+      const opMain = ((0.14 + 0.44 * p) * (isFar ? 0.62 : isMid ? 0.82 : 1)).toFixed(2);
+      const opComp = ((0.1 + 0.32 * p) * (isFar ? 0.58 : isMid ? 0.78 : 1)).toFixed(2);
+      const bucket = p >= 0.72 ? nearParts : isMid ? midParts : farParts;
+
+      if (isFar || isMid) {
+        const haloBucket = isFar ? farHaloParts : midHaloParts;
+        const haloWidth = (baseMain + (isFar ? 5.5 : 3.0)).toFixed(2);
+        const haloOp = isFar ? '0.07' : '0.08';
+        haloBucket.push(
+          `<line x1="${a.x2.toFixed(1)}" y1="${a.y2.toFixed(1)}" x2="${b.x2.toFixed(1)}" y2="${b.y2.toFixed(1)}" stroke="#7dd3fc" stroke-opacity="${haloOp}" stroke-width="${haloWidth}" stroke-linecap="round" />`,
+          `<line x1="${a.x1.toFixed(1)}" y1="${a.y1.toFixed(1)}" x2="${b.x1.toFixed(1)}" y2="${b.y1.toFixed(1)}" stroke="#38bdf8" stroke-opacity="${haloOp}" stroke-width="${haloWidth}" stroke-linecap="round" />`,
+        );
+      }
 
       if (i % 3 === 1) {
         bucket.push(
@@ -1069,8 +1072,8 @@ export class LacView implements ILevel {
     }
 
     group.innerHTML = `
-      <g class="chromosome-layer chromosome-layer--far" filter="url(#lac-dna-blur-far)">${farParts.join('')}</g>
-      <g class="chromosome-layer chromosome-layer--mid" filter="url(#lac-dna-blur-mid)">${midParts.join('')}</g>
+      <g class="chromosome-layer chromosome-layer--far">${farHaloParts.join('')}${farParts.join('')}</g>
+      <g class="chromosome-layer chromosome-layer--mid">${midHaloParts.join('')}${midParts.join('')}</g>
       <g class="chromosome-layer chromosome-layer--near">${nearParts.join('')}</g>
     `;
     return group;
@@ -1789,7 +1792,9 @@ export class LacView implements ILevel {
       <path class="rear-leg-ghost-only" d="M 14 -6 C 28 -10, 44 -4, 42 8 C 42 20, 40 26, 34 32 C 26 38, 18 30, 18 14 C 16 6, 12 0, 14 -6 Z"
             fill="#059669" fill-opacity="0.96" stroke="#6ee7b7" stroke-width="2" stroke-linejoin="round" />
       <path d="M -42 -24 C -32 -40, 32 -40, 42 -24 C 45 -10, 44 2, 34 6 C 22 9, 10 4, 0 4 C -10 4, -16 6, -18 14 C -18 28, -26 36, -34 30 C -42 20, -46 -4, -42 -24 Z"
-            fill="var(--activator-color)" fill-opacity="0.92" stroke="#a7f3d0" stroke-width="2.4" stroke-linejoin="round" filter="url(#lac-soft-glow)" />
+            fill="none" stroke="var(--activator-color)" stroke-opacity="0.24" stroke-width="10" stroke-linejoin="round" />
+      <path d="M -42 -24 C -32 -40, 32 -40, 42 -24 C 45 -10, 44 2, 34 6 C 22 9, 10 4, 0 4 C -10 4, -16 6, -18 14 C -18 28, -26 36, -34 30 C -42 20, -46 -4, -42 -24 Z"
+            fill="var(--activator-color)" fill-opacity="0.92" stroke="#a7f3d0" stroke-width="2.4" stroke-linejoin="round" />
       <circle cx="-22" cy="-26" r="8" fill="var(--small-molecule)" stroke="#fef3c7" stroke-width="1.5" />
       <circle cx="22" cy="-26" r="8" fill="var(--small-molecule)" stroke="#fef3c7" stroke-width="1.5" />
       <text y="-8" text-anchor="middle" dominant-baseline="central" fill="#022c22" font-family="var(--font-mono)" font-size="11" font-weight="700">CAP-cAMP</text>
@@ -1906,7 +1911,9 @@ export class LacView implements ILevel {
               fill="#7e22ce" fill-opacity="0.94" stroke="#d8b4fe" stroke-width="1.5" stroke-linejoin="round" />
       </g>
       <path d="M -52 -12 C -52 -42, 52 -42, 52 -12 C 52 2, 46 12, 32 14 C 18 16, 4 10, -16 18 C -20 30, -28 42, -38 36 C -48 30, -54 10, -52 -12 Z"
-            fill="var(--enzyme-core)" fill-opacity="0.92" stroke="#a5b4fc" stroke-width="2.4" stroke-linejoin="round" filter="url(#lac-soft-glow)" />
+            fill="none" stroke="var(--enzyme-core)" stroke-opacity="0.24" stroke-width="10" stroke-linejoin="round" />
+      <path d="M -52 -12 C -52 -42, 52 -42, 52 -12 C 52 2, 46 12, 32 14 C 18 16, 4 10, -16 18 C -20 30, -28 42, -38 36 C -48 30, -54 10, -52 -12 Z"
+            fill="var(--enzyme-core)" fill-opacity="0.92" stroke="#a5b4fc" stroke-width="2.4" stroke-linejoin="round" />
       <path d="M -38 8 C -26 -2, 22 -2, 34 6 C 34 14, 22 18, 8 18 C -8 18, -16 36, -28 36 C -36 34, -42 22, -38 8 Z"
             fill="#a855f7" fill-opacity="0.9" stroke="#e9d5ff" stroke-width="1.6" stroke-linejoin="round" />
       <text y="-10" text-anchor="middle" dominant-baseline="central" fill="#eef2ff" font-family="var(--font-mono)" font-size="12.5" font-weight="700">RNApol-σ</text>
